@@ -248,6 +248,46 @@ void Emit_SUB_R64_IMM32(char*& address, R64 dst, int32_t imm) {
     }
 }
 
+// SSE2 variants of MMX instructions (66h prefix)
+
+template<typename T>
+static void Emit_SSE_MMX(char*& address, int mod, XMM reg, T rm, char instr) {
+    static_assert(std::is_same_v<T, XMM> || std::is_same_v<T, R64> || std::is_same_v<T, R32>);
+
+    *address++ = static_cast<char>(0x66);
+
+    Emit_REX_RegRm(address, reg, rm, std::is_same_v<T, R64>);
+    *address++ = static_cast<char>(0x0f);
+    *address++ = instr;
+
+    int op = (mod & 0b11) << 6;
+    op |= ((static_cast<int>(reg) & 0b111) << 3);
+    op |= (static_cast<int>(rm) & 0b111);
+    *address++ = static_cast<char>(op);
+}
+
+void Emit_MOVD_XMM_R32(char*& address, XMM dst, R32 src) {
+    Emit_SSE_MMX(address, 0b11, dst, src, 0x6e);
+}
+
+void Emit_MOVD_R32_XMM(char*& address, R32 dst, XMM src) {
+    Emit_SSE_MMX(address, 0b11, src, dst, 0x7e);
+}
+
+void Emit_MOVQ_XMM_XMM(char*& address, XMM dst, XMM src) {
+    Emit_SSE_MMX(address, 0b11, src, dst, 0xd6);
+}
+
+void Emit_MOVQ_XMM_R64(char*& address, XMM dst, R64 src) {
+    Emit_SSE_MMX(address, 0b11, dst, src, 0x6e);
+}
+
+void Emit_MOVQ_R64_XMM(char*& address, R64 dst, XMM src) {
+    Emit_SSE_MMX(address, 0b11, src, dst, 0x7e);
+}
+
+// Single precision floating-point SSE/SSE2 instructions (scalar: F3h prefix, packed: NP)
+
 template<typename T>
 static void Emit_SSE_FP32(char*& address, int mod, XMM reg, T rm, char instr, bool packed = false) {
     static_assert(std::is_same_v<T, XMM> || std::is_same_v<T, R64>);
@@ -299,53 +339,154 @@ void Emit_MOVSS_XMM_XMM(char*& address, XMM dst, XMM src) {
     Emit_SSE_FP32(address, dst, src, static_cast<char>(0x10));
 }
 
-void Emit_MOVSS_XMM_DwordPtrR64(char*& address, XMM dst, R64 src) {
-    Emit_SSE_FP32(address, dst, src, static_cast<char>(0x10));
+void Emit_MOVSS_XMM_DwordPtrR64(char*& address, XMM dst, R64 src, int32_t offset) {
+    Emit_SSE_FP32(address, dst, src, offset, static_cast<char>(0x10));
 }
 
-void Emit_MOVSS_DwordPtrR64_XMM(char*& address, R64 dst, XMM src) {
-    Emit_SSE_FP32(address, src, dst, static_cast<char>(0x11));
+void Emit_MOVSS_DwordPtrR64_XMM(char*& address, R64 dst, XMM src, int32_t offset) {
+    Emit_SSE_FP32(address, src, dst, offset, static_cast<char>(0x11));
 }
 
 void Emit_ADDSS_XMM_XMM(char*& address, XMM dst, XMM src) {
     Emit_SSE_FP32(address, dst, src, static_cast<char>(0x58));
 }
 
-void Emit_ADDSS_XMM_DwordPtrR64(char*& address, XMM dst, R64 src) {
-    Emit_SSE_FP32(address, dst, src, static_cast<char>(0x58));
+void Emit_ADDSS_XMM_DwordPtrR64(char*& address, XMM dst, R64 src, int32_t offset) {
+    Emit_SSE_FP32(address, dst, src, offset, static_cast<char>(0x58));
 }
 
 void Emit_SUBSS_XMM_XMM(char*& address, XMM dst, XMM src) {
     Emit_SSE_FP32(address, dst, src, static_cast<char>(0x5c));
 }
 
-void Emit_SUBSS_XMM_DwordPtrR64(char*& address, XMM dst, R64 src) {
-    Emit_SSE_FP32(address, dst, src, static_cast<char>(0x5c));
+void Emit_SUBSS_XMM_DwordPtrR64(char*& address, XMM dst, R64 src, int32_t offset) {
+    Emit_SSE_FP32(address, dst, src, offset, static_cast<char>(0x5c));
 }
 
 void Emit_MULSS_XMM_XMM(char*& address, XMM dst, XMM src) {
     Emit_SSE_FP32(address, dst, src, static_cast<char>(0x59));
 }
 
-void Emit_MULSS_XMM_DwordPtrR64(char*& address, XMM dst, R64 src) {
-    Emit_SSE_FP32(address, dst, src, static_cast<char>(0x59));
+void Emit_MULSS_XMM_DwordPtrR64(char*& address, XMM dst, R64 src, int32_t offset) {
+    Emit_SSE_FP32(address, dst, src, offset, static_cast<char>(0x59));
 }
 
 void Emit_DIVSS_XMM_XMM(char*& address, XMM dst, XMM src) {
     Emit_SSE_FP32(address, dst, src, static_cast<char>(0x5e));
 }
 
-void Emit_DIVSS_XMM_DwordPtrR64(char*& address, XMM dst, R64 src) {
-    Emit_SSE_FP32(address, dst, src, static_cast<char>(0x5e));
+void Emit_DIVSS_XMM_DwordPtrR64(char*& address, XMM dst, R64 src, int32_t offset) {
+    Emit_SSE_FP32(address, dst, src, offset, static_cast<char>(0x5e));
 }
 
 void Emit_XORPS_XMM_XMM(char*& address, XMM dst, XMM src) {
     Emit_SSE_FP32(address, dst, src, static_cast<char>(0x57), true);
 }
 
-void Emit_XORPS_XMM_XmmwordPtrR64(char*& address, XMM dst, R64 src) {
-    Emit_SSE_FP32(address, dst, src, static_cast<char>(0x57), true);
+void Emit_XORPS_XMM_XmmwordPtrR64(char*& address, XMM dst, R64 src, int32_t offset) {
+    Emit_SSE_FP32(address, dst, src, offset, static_cast<char>(0x57), true);
 }
+
+// Double precision floating-point SSE/SSE2 instructions (scalar: F2h prefix, packed: 66h prefix)
+
+template<typename T>
+static void Emit_SSE_FP64(char*& address, int mod, XMM reg, T rm, char instr, bool packed = false) {
+    static_assert(std::is_same_v<T, XMM> || std::is_same_v<T, R64>);
+
+    *address++ = static_cast<char>(packed ? 0x66 : 0xf2);
+
+    Emit_REX_RegRm(address, reg, rm);
+    *address++ = static_cast<char>(0x0f);
+    *address++ = instr;
+
+    int op = (mod & 0b11) << 6;
+    op |= ((static_cast<int>(reg) & 0b111) << 3);
+    op |= (static_cast<int>(rm) & 0b111);
+    *address++ = static_cast<char>(op);
+}
+
+static void Emit_SSE_FP64(char*& address, XMM reg, XMM rm, char instr, bool packed = false) {
+    Emit_SSE_FP64<XMM>(address, 0b11, reg, rm, instr, packed);
+}
+
+static void Emit_SSE_FP64(char*& address, XMM reg, R64 rm, int32_t offset, char instr, bool packed = false) {
+    if (offset == 0 && rm != R64::RBP && rm != R64::R13) {
+        Emit_SSE_FP64<R64>(address, 0b00, reg, rm, instr, packed);
+        if (rm == R64::RSP || rm == R64::R12) {
+            *address++ = static_cast<char>(0x24);
+        }
+    } else if (offset >= -128 && offset <= 127) {
+        Emit_SSE_FP64<R64>(address, 0b01, reg, rm, instr, packed);
+        if (rm == R64::RSP || rm == R64::R12) {
+            *address++ = static_cast<char>(0x24);
+        }
+        *address++ = static_cast<char>(offset);
+    } else {
+        Emit_SSE_FP64<R64>(address, 0b10, reg, rm, instr, packed);
+        if (rm == R64::RSP || rm == R64::R12) {
+            *address++ = static_cast<char>(0x24);
+        }
+        std::memcpy(address, &offset, 4);
+        address += 4;
+    }
+}
+
+static void Emit_SSE_FP64(char*& address, XMM reg, R64 rm, char instr, bool packed = false) {
+    Emit_SSE_FP64(address, reg, rm, 0, instr, packed);
+}
+
+void Emit_MOVSD_XMM_XMM(char*& address, XMM dst, XMM src) {
+    Emit_SSE_FP64(address, dst, src, static_cast<char>(0x10));
+}
+
+void Emit_MOVSD_XMM_QwordPtrR64(char*& address, XMM dst, R64 src, int32_t offset) {
+    Emit_SSE_FP64(address, dst, src, offset, static_cast<char>(0x10));
+}
+
+void Emit_MOVSD_QwordPtrR64_XMM(char*& address, R64 dst, XMM src, int32_t offset) {
+    Emit_SSE_FP64(address, src, dst, offset, static_cast<char>(0x11));
+}
+
+void Emit_ADDSD_XMM_XMM(char*& address, XMM dst, XMM src) {
+    Emit_SSE_FP64(address, dst, src, static_cast<char>(0x58));
+}
+
+void Emit_ADDSD_XMM_QwordPtrR64(char*& address, XMM dst, R64 src, int32_t offset) {
+    Emit_SSE_FP64(address, dst, src, offset, static_cast<char>(0x58));
+}
+
+void Emit_SUBSD_XMM_XMM(char*& address, XMM dst, XMM src) {
+    Emit_SSE_FP64(address, dst, src, static_cast<char>(0x5c));
+}
+
+void Emit_SUBSD_XMM_QwordPtrR64(char*& address, XMM dst, R64 src, int32_t offset) {
+    Emit_SSE_FP64(address, dst, src, offset, static_cast<char>(0x5c));
+}
+
+void Emit_MULSD_XMM_XMM(char*& address, XMM dst, XMM src) {
+    Emit_SSE_FP64(address, dst, src, static_cast<char>(0x59));
+}
+
+void Emit_MULSD_XMM_QwordPtrR64(char*& address, XMM dst, R64 src, int32_t offset) {
+    Emit_SSE_FP64(address, dst, src, offset, static_cast<char>(0x59));
+}
+
+void Emit_DIVSD_XMM_XMM(char*& address, XMM dst, XMM src) {
+    Emit_SSE_FP64(address, dst, src, static_cast<char>(0x5e));
+}
+
+void Emit_DIVSD_XMM_QwordPtrR64(char*& address, XMM dst, R64 src, int32_t offset) {
+    Emit_SSE_FP64(address, dst, src, offset, static_cast<char>(0x5e));
+}
+
+void Emit_XORPD_XMM_XMM(char*& address, XMM dst, XMM src) {
+    Emit_SSE_FP64(address, dst, src, static_cast<char>(0x57), true);
+}
+
+void Emit_XORPD_XMM_XmmwordPtrR64(char*& address, XMM dst, R64 src, int32_t offset) {
+    Emit_SSE_FP64(address, dst, src, offset, static_cast<char>(0x57), true);
+}
+
 
 void BranchHelper1Byte::SetTarget(char* target) {
     assert(Target == nullptr);

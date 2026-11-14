@@ -147,19 +147,39 @@ void Emit_ADD_R64_IMM32(char*& address, R64 dst, int32_t imm);
 void Emit_ADC_R64_IMM32(char*& address, R64 dst, int32_t imm);
 void Emit_SUB_R64_IMM32(char*& address, R64 dst, int32_t imm);
 
+void Emit_MOVD_XMM_R32(char*& address, XMM dst, R32 src);
+void Emit_MOVD_R32_XMM(char*& address, R32 dst, XMM src);
+void Emit_MOVQ_XMM_XMM(char*& address, XMM dst, XMM src);
+void Emit_MOVQ_XMM_R64(char*& address, XMM dst, R64 src);
+void Emit_MOVQ_R64_XMM(char*& address, R64 dst, XMM src);
+
 void Emit_MOVSS_XMM_XMM(char*& address, XMM dst, XMM src);
-void Emit_MOVSS_XMM_DwordPtrR64(char*& address, XMM dst, R64 src);
-void Emit_MOVSS_DwordPtrR64_XMM(char*& address, R64 dst, XMM src);
+void Emit_MOVSS_XMM_DwordPtrR64(char*& address, XMM dst, R64 src, int32_t offset = 0);
+void Emit_MOVSS_DwordPtrR64_XMM(char*& address, R64 dst, XMM src, int32_t offset = 0);
 void Emit_ADDSS_XMM_XMM(char*& address, XMM dst, XMM src);
-void Emit_ADDSS_XMM_DwordPtrR64(char*& address, XMM dst, R64 src);
+void Emit_ADDSS_XMM_DwordPtrR64(char*& address, XMM dst, R64 src, int32_t offset = 0);
 void Emit_SUBSS_XMM_XMM(char*& address, XMM dst, XMM src);
-void Emit_SUBSS_XMM_DwordPtrR64(char*& address, XMM dst, R64 src);
+void Emit_SUBSS_XMM_DwordPtrR64(char*& address, XMM dst, R64 src, int32_t offset = 0);
 void Emit_MULSS_XMM_XMM(char*& address, XMM dst, XMM src);
-void Emit_MULSS_XMM_DwordPtrR64(char*& address, XMM dst, R64 src);
+void Emit_MULSS_XMM_DwordPtrR64(char*& address, XMM dst, R64 src, int32_t offset = 0);
 void Emit_DIVSS_XMM_XMM(char*& address, XMM dst, XMM src);
-void Emit_DIVSS_XMM_DwordPtrR64(char*& address, XMM dst, R64 src);
+void Emit_DIVSS_XMM_DwordPtrR64(char*& address, XMM dst, R64 src, int32_t offset = 0);
 void Emit_XORPS_XMM_XMM(char*& address, XMM dst, XMM src);
-void Emit_XORPS_XMM_XmmwordPtrR64(char*& address, XMM dst, R64 src);
+void Emit_XORPS_XMM_XmmwordPtrR64(char*& address, XMM dst, R64 src, int32_t offset = 0);
+
+void Emit_MOVSD_XMM_XMM(char*& address, XMM dst, XMM src);
+void Emit_MOVSD_XMM_QwordPtrR64(char*& address, XMM dst, R64 src, int32_t offset = 0);
+void Emit_MOVSD_QwordPtrR64_XMM(char*& address, R64 dst, XMM src, int32_t offset = 0);
+void Emit_ADDSD_XMM_XMM(char*& address, XMM dst, XMM src);
+void Emit_ADDSD_XMM_QwordPtrR64(char*& address, XMM dst, R64 src, int32_t offset = 0);
+void Emit_SUBSD_XMM_XMM(char*& address, XMM dst, XMM src);
+void Emit_SUBSD_XMM_QwordPtrR64(char*& address, XMM dst, R64 src, int32_t offset = 0);
+void Emit_MULSD_XMM_XMM(char*& address, XMM dst, XMM src);
+void Emit_MULSD_XMM_QwordPtrR64(char*& address, XMM dst, R64 src, int32_t offset = 0);
+void Emit_DIVSD_XMM_XMM(char*& address, XMM dst, XMM src);
+void Emit_DIVSD_XMM_QwordPtrR64(char*& address, XMM dst, R64 src, int32_t offset = 0);
+void Emit_XORPD_XMM_XMM(char*& address, XMM dst, XMM src);
+void Emit_XORPD_XMM_XmmwordPtrR64(char*& address, XMM dst, R64 src, int32_t offset = 0);
 
 struct BranchHelper1Byte {
 public:
