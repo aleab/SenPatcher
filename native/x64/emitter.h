@@ -127,7 +127,9 @@ enum class JumpCondition {
 };
 
 void Emit_MOV_R64_R64(char*& address, R64 dst, R64 src);
+void Emit_MOV_R64_QwordPtrR64(char*& address, R64 dst, R64 src);
 void Emit_MOV_R64_IMM64(char*& address, R64 dst, uint64_t imm, size_t desiredEncodingLength = 0);
+void Emit_MOV_R8_IMM8(char*& address, R8 dst, uint8_t imm);
 void Emit_MOVZX_R32_BytePtrR64(char*& address, R32 dst, R64 src);
 void Emit_MOVZX_R32_R8(char*& address, R32 dst, R8 src);
 void Emit_JMP_R64(char*& address, R64 target);
@@ -139,6 +141,7 @@ void Emit_ADD_R64_R64(char*& address, R64 dst, R64 src);
 void Emit_ADC_R64_R64(char*& address, R64 dst, R64 src);
 void Emit_SUB_R64_R64(char*& address, R64 dst, R64 src);
 void Emit_TEST_R64_R64(char*& address, R64 dst, R64 src);
+void Emit_TEST_R8_R8(char*& address, R8 dst, R8 src);
 void Emit_CMP_R64_R64(char*& address, R64 dst, R64 src);
 void Emit_AND_R64_R64(char*& address, R64 dst, R64 src);
 void Emit_OR_R64_R64(char*& address, R64 dst, R64 src);

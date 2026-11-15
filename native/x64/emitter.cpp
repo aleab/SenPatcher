@@ -43,8 +43,34 @@ static void Emit_Instr3Byte_R64_R64(char*& address, R64 dst, R64 src, char instr
     *address++ = static_cast<char>(op);
 }
 
+static void Emit_Instr2Byte_R8_R8(char*& address, R8 dst, R8 src, char instr) {
+    int op = 0xc0;
+    op |= (static_cast<int>(src) & 0x7);
+    op |= ((static_cast<int>(dst) & 0x7) << 3);
+
+    Emit_REX_RegRm(address, dst, src);
+    *address++ = instr;
+    *address++ = static_cast<char>(op);
+}
+
 void Emit_MOV_R64_R64(char*& address, R64 dst, R64 src) {
     Emit_Instr3Byte_R64_R64(address, dst, src, static_cast<char>(0x8b));
+}
+
+void Emit_MOV_R64_QwordPtrR64(char*& address, R64 dst, R64 src) {
+    int op = (src == R64::RBP || src == R64::R13) ? 0x40 : 0;
+    op |= (static_cast<int>(src) & 0x7);
+    op |= ((static_cast<int>(dst) & 0x7) << 3);
+
+    Emit_REX_RegRm(address, dst, src, true);
+    *address++ = static_cast<char>(0x8b);
+    *address++ = static_cast<char>(op);
+
+    if (src == R64::RSP || src == R64::R12) {
+        *address++ = static_cast<char>(0x24);
+    } else if (src == R64::RBP || src == R64::R13) {
+        *address++ = static_cast<char>(0);
+    }
 }
 
 void Emit_MOV_R64_IMM64(char*& address, R64 dst, uint64_t imm, size_t desiredEncodingLength) {
@@ -81,6 +107,13 @@ void Emit_MOV_R64_IMM64(char*& address, R64 dst, uint64_t imm, size_t desiredEnc
         std::memcpy(address, &imm, 8);
         address += 8;
     }
+}
+
+void Emit_MOV_R8_IMM8(char*& address, R8 dst, uint8_t imm) {
+    int op = 0xb0 | (static_cast<int>(dst) & 0x7);
+    Emit_REX_Rm(address, dst);
+    *address++ = static_cast<char>(op);
+    *address++ = static_cast<char>(imm);
 }
 
 void Emit_MOVZX_R32_BytePtrR64(char*& address, R32 dst, R64 src) {
@@ -173,7 +206,11 @@ void Emit_SUB_R64_R64(char*& address, R64 dst, R64 src) {
 }
 
 void Emit_TEST_R64_R64(char*& address, R64 dst, R64 src) {
-    Emit_Instr3Byte_R64_R64(address, dst, src, static_cast<char>(0x85));
+    Emit_Instr3Byte_R64_R64(address, src, dst, static_cast<char>(0x85));
+}
+
+void Emit_TEST_R8_R8(char*& address, R8 dst, R8 src) {
+    Emit_Instr2Byte_R8_R8(address, src, dst, static_cast<char>(0x84));
 }
 
 void Emit_CMP_R64_R64(char*& address, R64 dst, R64 src) {

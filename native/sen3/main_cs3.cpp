@@ -770,6 +770,14 @@ static void* SetupHacks(HyoutaUtils::Logger& logger) {
     bool fixDlcFrenchBounds = true;
     bool allowCustomDlcMultiuse = true;
     bool disableMotionBlur = false;
+    bool disableBattleCameraIdleRotation = true;
+    bool disableBattleCameraTiltReset = true;
+    float defaultBattleCameraTiltDeg = 5.0f;
+    float battlePointerSpeedFactor1 = 1.5f;
+    float battlePointerSpeedFactor2 = 0.8f;
+    bool invertMapCameraYAxis = true;
+    float mapCameraMinTiltDeg = 45.0f;
+    float defaultMapZoomLevel = 1.0f;
 
     {
         std::string settingsFilePath;
@@ -825,6 +833,28 @@ static void* SetupHacks(HyoutaUtils::Logger& logger) {
                             }
                         }
                     };
+                const auto check_float =
+                    [&](std::string_view section, std::string_view key, float& f) {
+                        const auto* kvp = ini.FindValue(section, key);
+                        if (kvp) {
+                            float fval = 0;
+                            const auto [_, ec] = std::from_chars(
+                                kvp->Value.data(), kvp->Value.data() + kvp->Value.size(), fval);
+                            if (ec == std::errc()) {
+                                logger.Log("Value ");
+                                logger.Log(key);
+                                logger.Log(" set to ");
+                                logger.LogFloat(fval);
+                                logger.Log(".\n");
+                                f = fval;
+                            } else {
+                                logger.Log("Value ");
+                                logger.Log(key);
+                                logger.Log(" not found in ini, leaving default.\n");
+                            }
+                        }
+                    };
+
                 check_boolean("CS3", "AssetFixes", assetFixes);
                 check_boolean("CS3", "FixInGameButtonRemapping", fixInGameButtonMappingValidity);
                 check_boolean("CS3", "MakeTurboToggle", makeTurboToggle);
@@ -842,6 +872,14 @@ static void* SetupHacks(HyoutaUtils::Logger& logger) {
                 check_boolean("CS3", "FixDlcFrenchBounds", fixDlcFrenchBounds);
                 check_boolean("CS3", "AllowCustomDlcMultiuse", allowCustomDlcMultiuse);
                 check_boolean("CS3", "DisableMovementMotionBlur", disableMotionBlur);
+                check_boolean("CS3", "Battle_Camera_DisableIdleRotation", disableBattleCameraIdleRotation);
+                check_boolean("CS3", "Battle_Camera_DisableTiltReset", disableBattleCameraTiltReset);
+                check_float("CS3", "Battle_Camera_DefaultTiltDegrees", defaultBattleCameraTiltDeg);
+                check_float("CS3", "Battle_PointerSpeed1", battlePointerSpeedFactor1);
+                check_float("CS3", "Battle_PointerSpeed2", battlePointerSpeedFactor2);
+                check_boolean("CS3", "Map_Camera_InvertYAxis", invertMapCameraYAxis);
+                check_float("CS3", "Map_Camera_MinTiltDegrees", mapCameraMinTiltDeg);
+                check_float("CS3", "Map_Camera_DefaultZoomLevel", defaultMapZoomLevel);
             }
         }
     }
@@ -919,6 +957,9 @@ static void* SetupHacks(HyoutaUtils::Logger& logger) {
     if (disablePauseOnFocusLoss) {
         PatchDisablePauseOnFocusLoss(patchExecData);
         Align16CodePage(logger, patchExecData.Codespace);
+
+        PatchStopCameraOnFocusLoss(patchExecData);
+        Align16CodePage(logger, patchExecData.Codespace);
     }
     if (forceXInput) {
         PatchForceXInput(patchExecData);
@@ -956,6 +997,26 @@ static void* SetupHacks(HyoutaUtils::Logger& logger) {
         Align16CodePage(logger, patchExecData.Codespace);
     }
 
+    if (version == GameVersion::Jp107 || version == GameVersion::En107) {
+        PatchFieldCamera(patchExecData, adjustTimersForTurbo);
+        Align16CodePage(logger, patchExecData.Codespace);
+
+        PatchBattleCamera(patchExecData,
+                          disableBattleCameraIdleRotation,
+                          disableBattleCameraTiltReset,
+                          defaultBattleCameraTiltDeg,
+                          battlePointerSpeedFactor1,
+                          battlePointerSpeedFactor2,
+                          adjustTimersForTurbo);
+        Align16CodePage(logger, patchExecData.Codespace);
+
+        PatchMapControls(patchExecData,
+                         invertMapCameraYAxis,
+                         mapCameraMinTiltDeg,
+                         defaultMapZoomLevel,
+                         adjustTimersForTurbo);
+        Align16CodePage(logger, patchExecData.Codespace);
+    }
 
     // mark newly allocated page as executable
     {

@@ -85,4 +85,18 @@ void PatchIncreaseDlcCount(PatchExecData& execData, uint32_t newLimit);
 // removes the already-used checks for custom DLC. official DLC is unaffected.
 void PatchCustomDlcMultiuse(PatchExecData& execData);
 
+void PatchFieldCamera(PatchExecData& execData, bool adjustTimersForTurbo);
+void PatchBattleCamera(PatchExecData& execData,
+                       bool disableBattleCameraIdleRotation,
+                       bool disableBattleCameraTiltReset,
+                       float defaultBattleCameraTiltDeg,
+                       float pointerSpeedFactor1,
+                       float pointerSpeedFactor2,
+                       bool adjustTimersForTurbo);
+void PatchMapControls(PatchExecData& execData,
+                      bool invertMapCameraYAxis,
+                      float mapCameraMinTiltDeg,
+                      float defaultMapZoomLevel,
+                      bool adjustTimersForTurbo);
+void PatchStopCameraOnFocusLoss(PatchExecData& execData);
 } // namespace SenLib::Sen3
