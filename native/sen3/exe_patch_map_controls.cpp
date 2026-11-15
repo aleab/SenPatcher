@@ -270,5 +270,59 @@ void PatchMapControls(PatchExecData& execData,
         PageUnprotect page(logger, address, 4);
         std::memcpy(address, &uDefaultZoomLevel, 4);
     }
+
+    // close map with d-pad down
+    {
+        char* codespace = execData.Codespace;
+        char* const addressInjectPos = GetCodeAddressJpEn(version, textRegion, Addresses{.Jp107 = 0x140396C01, .En107 = 0x1403A0AB1});
+
+        int32_t offset = 0;
+        std::memcpy(&offset, addressInjectPos + 3, 4);
+        const uint64_t addrIsButtonPressedRcx = std::bit_cast<uint64_t>(addressInjectPos + 7) + offset;
+
+        std::memcpy(&offset, addressInjectPos + 18, 4);
+        const uint64_t addrIsButtonPressed = std::bit_cast<uint64_t>(addressInjectPos + 22) + offset;
+
+        std::memcpy(&offset, addressInjectPos + 26, 4);
+        const uint64_t addrJnz = std::bit_cast<uint64_t>(addressInjectPos + 30) + offset;
+
+        // Inject pos:
+        // ->#  mov     rcx, cs:qword_140C53290     48 8B 0D ?? ?? ?? ??
+        //   #  lea     edx, [rdi+9]                8D 57 09
+        //   #  mov     r9b, 1                      41 B1 01
+        //      lea     r8d, [rdi+1]                44 8D 47 01
+        //      call    isButtonPressed             E8 ?? ?? ?? ??
+        //      test    al, al                      84 C0
+        //      jnz     loc_1403A0B7C               0F 85 ?? ?? ?? ??
+        const auto inject = InjectJumpIntoCode<13, PaddingInstruction::Nop>(logger, addressInjectPos, R64::RCX, codespace);
+
+        BranchHelper1Byte j0;
+
+        Emit_MOV_R64_IMM64(codespace, R64::RCX, addrIsButtonPressedRcx);
+        Emit_MOV_R64_QwordPtrR64(codespace, R64::RCX, R64::RCX);
+        WriteInstruction24(codespace, 0x8d570e);    // lea  edx, [rdi+14]
+        WriteInstruction24(codespace, 0x41b100);    // mov  r9b, 0
+        WriteInstruction32(codespace, 0x448d4701);  // lea  r8d, [rdi+1]
+        Emit_MOV_R64_IMM64(codespace, R64::RAX, addrIsButtonPressed);
+        Emit_CALL_R64(codespace, R64::RAX);
+        WriteInstruction16(codespace, 0x84c0);      // test al, al
+        j0.WriteJump(codespace, JC::JZ);
+
+        Emit_MOV_R64_IMM64(codespace, R64::RCX, addrJnz);
+        Emit_JMP_R64(codespace, R64::RCX);
+
+        j0.SetTarget(codespace);
+        Emit_MOV_R64_IMM64(codespace, R64::RCX, addrIsButtonPressedRcx);
+        Emit_MOV_R64_QwordPtrR64(codespace, R64::RCX, R64::RCX);
+        std::memcpy(codespace,
+                    inject.OverwrittenInstructions.data() + 7,
+                    inject.OverwrittenInstructions.size() - 7);
+        codespace += (inject.OverwrittenInstructions.size() - 7);
+        
+        Emit_MOV_R64_IMM64(codespace, R64::RAX, std::bit_cast<uint64_t>(inject.JumpBackAddress));
+        Emit_JMP_R64(codespace, R64::RAX);
+
+        execData.Codespace = codespace;
+    }
 }
 } // namespace SenLib::Sen3
