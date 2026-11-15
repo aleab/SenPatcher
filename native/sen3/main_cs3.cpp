@@ -778,6 +778,7 @@ static void* SetupHacks(HyoutaUtils::Logger& logger) {
     bool invertMapCameraYAxis = true;
     float mapCameraMinTiltDeg = 45.0f;
     float defaultMapZoomLevel = 1.0f;
+    int battleSubInfoBitflag = 0b00000000;
 
     {
         std::string settingsFilePath;
@@ -813,12 +814,12 @@ static void* SetupHacks(HyoutaUtils::Logger& logger) {
                         }
                     };
                 const auto check_integer =
-                    [&](std::string_view section, std::string_view key, int& i) {
+                    [&](std::string_view section, std::string_view key, int& i, int base = 10) {
                         const auto* kvp = ini.FindValue(section, key);
                         if (kvp) {
                             int intval = 0;
                             const auto [_, ec] = std::from_chars(
-                                kvp->Value.data(), kvp->Value.data() + kvp->Value.size(), intval);
+                                kvp->Value.data(), kvp->Value.data() + kvp->Value.size(), intval, base);
                             if (ec == std::errc()) {
                                 logger.Log("Value ");
                                 logger.Log(key);
@@ -880,6 +881,7 @@ static void* SetupHacks(HyoutaUtils::Logger& logger) {
                 check_boolean("CS3", "Map_Camera_InvertYAxis", invertMapCameraYAxis);
                 check_float("CS3", "Map_Camera_MinTiltDegrees", mapCameraMinTiltDeg);
                 check_float("CS3", "Map_Camera_DefaultZoomLevel", defaultMapZoomLevel);
+                check_integer("CS3", "Battle_SubInfo_BitFlag", battleSubInfoBitflag, 2);
             }
         }
     }
@@ -1015,6 +1017,9 @@ static void* SetupHacks(HyoutaUtils::Logger& logger) {
                          mapCameraMinTiltDeg,
                          defaultMapZoomLevel,
                          adjustTimersForTurbo);
+        Align16CodePage(logger, patchExecData.Codespace);
+
+        PatchBattleSubInfo(patchExecData, battleSubInfoBitflag);
         Align16CodePage(logger, patchExecData.Codespace);
 
         PatchButtonActivationFrequency(patchExecData);

@@ -99,5 +99,6 @@ void PatchMapControls(PatchExecData& execData,
                       float defaultMapZoomLevel,
                       bool adjustTimersForTurbo);
 void PatchStopCameraOnFocusLoss(PatchExecData& execData);
+void PatchBattleSubInfo(PatchExecData& execData, int battleSubInfoBitflag);
 void PatchButtonActivationFrequency(PatchExecData& execData);
 } // namespace SenLib::Sen3
