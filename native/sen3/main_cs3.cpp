@@ -1016,6 +1016,9 @@ static void* SetupHacks(HyoutaUtils::Logger& logger) {
                          defaultMapZoomLevel,
                          adjustTimersForTurbo);
         Align16CodePage(logger, patchExecData.Codespace);
+
+        PatchButtonActivationFrequency(patchExecData);
+        Align16CodePage(logger, patchExecData.Codespace);
     }
 
     // mark newly allocated page as executable
