@@ -12,6 +12,7 @@ namespace SenLib::Sen3 {
 extern float RealTimeStep;
 
 static char BattleStarted = 0;
+static char RawMouseInput = 0;
 
 void PatchBattleCamera(PatchExecData& execData,
                        bool disableBattleCameraIdleRotation,
@@ -19,6 +20,7 @@ void PatchBattleCamera(PatchExecData& execData,
                        float defaultBattleCameraTiltDeg,
                        float pointerSpeedFactor1,
                        float pointerSpeedFactor2,
+                       bool useRawMouseInput,
                        bool adjustTimersForTurbo) {
     HyoutaUtils::Logger& logger = *execData.Logger;
     char* textRegion = execData.TextRegion;
@@ -27,14 +29,20 @@ void PatchBattleCamera(PatchExecData& execData,
     using namespace SenPatcher::x64;
     using JC = JumpCondition;
 
+    // xmmword 80000000800000008000000080000000h        00 00 00 80 00 00 00 80 00 00 00 80 00 00 00 80
+    const char* const addrXmmSignMaskPackedSingle =
+        GetCodeAddressJpEn(version, textRegion, Addresses{.Jp107 = 0x1407E2590, .En107 = 0x1407EF640});
+
     const char* const addrGetInputSettings =
         GetCodeAddressJpEn(version, textRegion, Addresses{.Jp107 = 0x14012DD70, .En107 = 0x1401312F0});
     const char* const addrGetMouseSensitivity =
         GetCodeAddressJpEn(version, textRegion, Addresses{.Jp107 = 0x14012DE70, .En107 = 0x1401313F0});
-    const char* const addrIsButtonPressedRcx =
+    const char* const addrInputHandlerPtr =
         GetCodeAddressJpEn(version, textRegion, Addresses{.Jp107 = 0x140C3D290, .En107 = 0x140C53290});
     const char* const addrIsButtonPressed =
         GetCodeAddressJpEn(version, textRegion, Addresses{.Jp107 = 0x1400F8120, .En107 = 0x1400F87A0});
+    const char* const addrGetRawMouseDelta =
+        GetCodeAddressJpEn(version, textRegion, Addresses{.Jp107 = 0x1400F7FA0, .En107 = 0x1400F8620});
 
     // disable idle rotation
     if (disableBattleCameraIdleRotation) {
@@ -145,13 +153,10 @@ void PatchBattleCamera(PatchExecData& execData,
         execData.Codespace = codespace;
     }
 
-    // use unscaled timestep * mouse sensitivity
-    {
+    // use unscaled timestep
+    if (adjustTimersForTurbo) {
         char* codespace = execData.Codespace;
         char* const addressInjectPos = GetCodeAddressJpEn(version, textRegion, Addresses{.Jp107 = 0x1401FA354, .En107 = 0x1402001A4});
-
-        const char* const addrSensitivityMult = codespace;
-        HyoutaUtils::MemWrite::WriteAdvUInt32(codespace, std::bit_cast<uint32_t>(0.34f));
 
         int32_t offset = 0;
         std::memcpy(&offset, addressInjectPos + 8, 4);
@@ -165,27 +170,9 @@ void PatchBattleCamera(PatchExecData& execData,
         //      cmp     byte ptr [rsi+97h], 0       80 BE 97 00 00 00 00
         const auto inject = InjectJumpIntoCode<12>(logger, addressInjectPos, R64::RCX, codespace);
 
-        Emit_MOV_R64_IMM64(codespace, R64::RAX, std::bit_cast<uint64_t>(addrGetInputSettings));
-        Emit_CALL_R64(codespace, R64::RAX);
-        Emit_MOV_R64_R64(codespace, R64::RCX, R64::RAX);
-        Emit_MOV_R64_IMM64(codespace, R64::RAX, std::bit_cast<uint64_t>(addrGetMouseSensitivity));
-        Emit_CALL_R64(codespace, R64::RAX);
-
-        // MouseSensitivity * SensitivityMult * timestep
-
-        Emit_MOVD_XMM_R32(codespace, XMM::XMM1, R32::EAX);
-        WriteInstruction24(codespace, 0x0f5bc9); // cvtdq2ps xmm1, xmm1
-
-        Emit_MOV_R64_IMM64(codespace, R64::RAX, std::bit_cast<uint64_t>(addrSensitivityMult));
-        Emit_MULSS_XMM_DwordPtrR64(codespace, XMM::XMM1, R64::RAX);
-
-        if (adjustTimersForTurbo) {
-            Emit_MOV_R64_IMM64(codespace, R64::RAX, std::bit_cast<uint64_t>(&RealTimeStep));
-            Emit_MULSS_XMM_DwordPtrR64(codespace, XMM::XMM1, R64::RAX);
-        } else {
-            Emit_MULSS_XMM_XMM(codespace, XMM::XMM1, XMM::XMM11);
-        }
-
+        Emit_MOV_R64_IMM64(codespace, R64::RAX, std::bit_cast<uint64_t>(&RealTimeStep));
+        Emit_MOVSS_XMM_DwordPtrR64(codespace, XMM::XMM1, R64::RAX);
+        
         // overwritten instructions
         Emit_MOV_R64_R64(codespace, R64::RCX, R64::RSI);
         Emit_MOV_R64_IMM64(codespace, R64::RAX, addrSubroutine);
@@ -228,7 +215,7 @@ void PatchBattleCamera(PatchExecData& execData,
             } else {
                 BranchHelper1Byte j0, j1;
 
-                Emit_MOV_R64_IMM64(codespace, R64::RCX, std::bit_cast<uint64_t>(addrIsButtonPressedRcx));
+                Emit_MOV_R64_IMM64(codespace, R64::RCX, std::bit_cast<uint64_t>(addrInputHandlerPtr));
                 Emit_MOV_R64_QwordPtrR64(codespace, R64::RCX, R64::RCX);
                 WriteInstruction24(codespace, 0x4533c0);    // xor r8d, r8d
                 WriteInstruction24(codespace, 0x41b101);    // xor r9b, 1
@@ -261,6 +248,115 @@ void PatchBattleCamera(PatchExecData& execData,
         Emit_JMP_R64(codespace, R64::RCX);
 
         execData.Codespace = codespace;
+    }
+
+    // use raw mouse deltas
+    if (useRawMouseInput) {
+        char* codespace = execData.Codespace;
+        char* const addressInjectPos = GetCodeAddressJpEn(version, textRegion, Addresses{.Jp107 = 0x1401F6BCC, .En107 = 0x1401FCA1C});
+        char* const addressSkipPos = GetCodeAddressJpEn(version, textRegion, Addresses{.Jp107 = 0x1401F6CCA, .En107 = 0x1401FCB1A});
+
+        const char* const addrRawMouseDeltaK = codespace;
+        HyoutaUtils::MemWrite::WriteAdvUInt32(codespace, std::bit_cast<uint32_t>(0.01f));
+
+        int32_t offset;
+        std::memcpy(&offset, addressInjectPos + 10, 4);
+        const uint64_t addrGetAnalogInputAxes = std::bit_cast<uint64_t>(addressInjectPos + 14) + offset;
+
+        PageUnprotect page(logger, addressInjectPos - 5, 5);
+        std::memcpy(addressInjectPos - 5, addressInjectPos, 5);
+
+        // Inject pos:
+        //      movaps  xmmword ptr [r11-58h], xmm10    45 0F 29 53 A8
+        //      lea     r8d, [rax+1]                    44 8D 40 01
+        //   #  mov     [rsp+28h], rax                  48 89 44 24 28
+        // ->#  movaps  xmmword ptr [r11-78h], xmm12    45 0F 29 63 88
+        //   #  mov     [rsp+20h], eax                  89 44 24 20
+        //   #  call    getAnalogInputAxes              E8 ?? ?? ?? ??
+        //      movss   xmm9, dword ptr [rsp+0C0h]      F3 44 0F 10 8C 24 C0 00 00 00
+        //      movss   xmm8, dword ptr [rsp+0C4h]      F3 44 0F 10 84 24 C4 00 00 00
+        //      ...
+        //      jb      loc_1401FCB1A                   0F 82 99 00 00 00
+        const auto inject = InjectJumpIntoCode<14, PaddingInstruction::Nop>(logger, addressInjectPos, R64::RAX, codespace);
+
+        BranchHelper1Byte jMouseSensitivity, jmpBack;
+
+        Emit_MOV_R64_IMM64(codespace, R64::RAX, std::bit_cast<uint64_t>(&RawMouseInput));
+        WriteInstruction40(codespace, 0x4889442428);        // mov [rsp+28h], rax
+        WriteInstruction64(codespace, 0xc744242000000000);  // mov dword ptr [rsp+20h], 0
+        Emit_MOV_R64_IMM64(codespace, R64::RAX, addrGetAnalogInputAxes);
+        Emit_CALL_R64(codespace, R64::RAX);
+
+        WriteInstruction64(codespace, 0x83bc24c000000000);  // cmp dword ptr [rsp+0C0h], 0
+        jMouseSensitivity.WriteJump(codespace, JC::JNZ);
+        WriteInstruction64(codespace, 0x83bc24c400000000);  // cmp dword ptr [rsp+0C4h], 0
+        jmpBack.WriteJump(codespace, JC::JZ);
+
+        // if (dx != 0 || dy != 0), then multiply by MouseSensitivity
+        jMouseSensitivity.SetTarget(codespace);
+        Emit_MOV_R64_IMM64(codespace, R64::RCX, std::bit_cast<uint64_t>(addrGetInputSettings));
+        Emit_CALL_R64(codespace, R64::RCX);
+        Emit_MOV_R64_R64(codespace, R64::RCX, R64::RAX);
+        Emit_MOV_R64_IMM64(codespace, R64::RAX, std::bit_cast<uint64_t>(addrGetMouseSensitivity));
+        Emit_CALL_R64(codespace, R64::RAX);
+
+        Emit_MOVD_XMM_R32(codespace, XMM::XMM9, R32::EAX);
+        WriteInstruction32(codespace, 0x450f5bc9);          // cvtdq2ps xmm9, xmm9
+        Emit_MOVSS_XMM_XMM(codespace, XMM::XMM8, XMM::XMM9);
+        Emit_MULSS_XMM_DwordPtrR64(codespace, XMM::XMM9, R64::RSP, 0xC0);
+        Emit_MULSS_XMM_DwordPtrR64(codespace, XMM::XMM8, R64::RSP, 0xC4);
+
+        // skip deadzone check and variable sensitivity bullshit
+        jmpBack.SetTarget(codespace);
+        // set necessary registers before jumping
+        Emit_MOVSS_XMM_DwordPtrR64(codespace, XMM::XMM7, R64::RSI);
+        Emit_MOVSS_XMM_DwordPtrR64(codespace, XMM::XMM6, R64::RSI, 4);
+        Emit_MOV_R64_IMM64(codespace, R64::RCX, std::bit_cast<uint64_t>(addrXmmSignMaskPackedSingle));
+        Emit_MOVSS_XMM_DwordPtrR64(codespace, XMM::XMM12, R64::RCX);
+        // originally, XMM10 = sqrt(dx^2 + dy^2) and
+        //             deltaRotation = XMM10 * dx * 40 * f(CameraSensitivity)
+        Emit_MOV_R64_IMM64(codespace, R64::RCX, std::bit_cast<uint64_t>(addrRawMouseDeltaK));
+        Emit_MOVSS_XMM_DwordPtrR64(codespace, XMM::XMM10, R64::RCX); 
+
+        Emit_MOV_R64_IMM64(codespace, R64::RCX, std::bit_cast<uint64_t>(addressSkipPos));
+        Emit_JMP_R64(codespace, R64::RCX);
+
+        execData.Codespace = codespace;
+    }
+    if (useRawMouseInput) {
+        // Inject pos:
+        //      movss   dword ptr [rsp+50h], xmm0       F3 0F 11 44 24 50
+        //      mov     r9d, 2                          41 B9 02 00 00 00
+        // ->#  movss   xmm2, cs:dword_1408ED91C        F3 0F 10 15 ?? ?? ?? ??
+        //      lea     rdx, [rsp+48h]                  48 8D 54 24 48
+        //      mov     rcx, rdi                        48 8B CF
+        //      call    setBattleCameraRotation         E8 ?? ?? ?? ??
+        char* const addresses[3] = {
+            GetCodeAddressJpEn(version, textRegion, Addresses{.Jp107 = 0x1401FB07F, .En107 = 0x140200ECF}),
+            GetCodeAddressJpEn(version, textRegion, Addresses{.Jp107 = 0x1401FBC63, .En107 = 0x140201AB3}),
+            GetCodeAddressJpEn(version, textRegion, Addresses{.Jp107 = 0x1401FC32A, .En107 = 0x14020217A}),
+        };
+
+        // fix all instances of SetBattleCameraRotation() after DoBattleCameraRotation() to use t=0
+        for (auto address : addresses) {
+            PageUnprotect page(logger, address, 8);
+            WriteInstruction24(address, 0x0f57d2); // xorps xmm2, xmm2
+            WriteInstruction40(address, 0x9090909090);
+        }
+    }
+    if (useRawMouseInput) {
+        // Inject pos:
+        //      movss   dword ptr [rbp-78h], xmm14      F3 44 0F 11 75 88
+        //      mov     r9d, 2                          41 B9 02 00 00 00
+        // ->#  movaps  xmm2, xmm6                      0F 28 D6
+        //      lea     rdx, [rbp-80h]                  48 8D 55 80
+        //      mov     rcx, rdi                        48 8B CF
+        //      call    setBattleCameraRotation         E8 ?? ?? ?? ??
+        char* address = GetCodeAddressJpEn(version, textRegion, Addresses{.Jp107 = 0x1401FBB7A, .En107 = 0x1402019CA});
+
+        // fix all instances of SetBattleCameraRotation() after DoBattleCameraRotation() to use t=0
+        PageUnprotect page(logger, address, 3);
+        WriteInstruction24(address, 0x0f57d2); // xorps xmm2, xmm2
     }
 }
 } // namespace SenLib::Sen3

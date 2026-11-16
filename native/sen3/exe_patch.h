@@ -92,11 +92,13 @@ void PatchBattleCamera(PatchExecData& execData,
                        float defaultBattleCameraTiltDeg,
                        float pointerSpeedFactor1,
                        float pointerSpeedFactor2,
+                       bool useRawMouseInput,
                        bool adjustTimersForTurbo);
 void PatchMapControls(PatchExecData& execData,
                       bool invertMapCameraYAxis,
                       float mapCameraMinTiltDeg,
                       float defaultMapZoomLevel,
+                      bool useRawMouseInput,
                       bool adjustTimersForTurbo);
 void PatchBattleSubInfo(PatchExecData& execData, int battleSubInfoBitflag);
 void PatchButtonActivationFrequency(PatchExecData& execData);

@@ -770,6 +770,7 @@ static void* SetupHacks(HyoutaUtils::Logger& logger) {
     bool fixDlcFrenchBounds = true;
     bool allowCustomDlcMultiuse = true;
     bool disableMotionBlur = false;
+    bool useRawMouseInputForCamera = true;
     bool disableBattleCameraIdleRotation = true;
     bool disableBattleCameraTiltReset = true;
     float defaultBattleCameraTiltDeg = 5.0f;
@@ -873,6 +874,7 @@ static void* SetupHacks(HyoutaUtils::Logger& logger) {
                 check_boolean("CS3", "FixDlcFrenchBounds", fixDlcFrenchBounds);
                 check_boolean("CS3", "AllowCustomDlcMultiuse", allowCustomDlcMultiuse);
                 check_boolean("CS3", "DisableMovementMotionBlur", disableMotionBlur);
+                check_boolean("CS3", "Camera_UseRawMouseInput", useRawMouseInputForCamera);
                 check_boolean("CS3", "Battle_Camera_DisableIdleRotation", disableBattleCameraIdleRotation);
                 check_boolean("CS3", "Battle_Camera_DisableTiltReset", disableBattleCameraTiltReset);
                 check_float("CS3", "Battle_Camera_DefaultTiltDegrees", defaultBattleCameraTiltDeg);
@@ -1006,6 +1008,7 @@ static void* SetupHacks(HyoutaUtils::Logger& logger) {
                           defaultBattleCameraTiltDeg,
                           battlePointerSpeedFactor1,
                           battlePointerSpeedFactor2,
+                          useRawMouseInputForCamera,
                           adjustTimersForTurbo);
         Align16CodePage(logger, patchExecData.Codespace);
 
@@ -1013,6 +1016,7 @@ static void* SetupHacks(HyoutaUtils::Logger& logger) {
                          invertMapCameraYAxis,
                          mapCameraMinTiltDeg,
                          defaultMapZoomLevel,
+                         useRawMouseInputForCamera,
                          adjustTimersForTurbo);
         Align16CodePage(logger, patchExecData.Codespace);
 

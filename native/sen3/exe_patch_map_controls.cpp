@@ -11,10 +11,13 @@
 namespace SenLib::Sen3 {
 extern float RealTimeStep;
 
+static char RawMouseInput = 0;
+
 void PatchMapControls(PatchExecData& execData,
                       bool invertMapCameraYAxis,
                       float mapCameraMinTiltDeg,
                       float defaultMapZoomLevel,
+                      bool useRawMouseInput,
                       bool adjustTimersForTurbo) {
     HyoutaUtils::Logger& logger = *execData.Logger;
     char* textRegion = execData.TextRegion;
@@ -26,6 +29,13 @@ void PatchMapControls(PatchExecData& execData,
     // xmmword 80000000800000008000000080000000h        00 00 00 80 00 00 00 80 00 00 00 80 00 00 00 80
     const char* const addrXmmSignMaskPackedSingle =
         GetCodeAddressJpEn(version, textRegion, Addresses{.Jp107 = 0x1407E2590, .En107 = 0x1407EF640});
+
+    const char* const addrGetInputSettings =
+        GetCodeAddressJpEn(version, textRegion, Addresses{.Jp107 = 0x14012DD70, .En107 = 0x1401312F0});
+    const char* const addrGetMouseSensitivity =
+        GetCodeAddressJpEn(version, textRegion, Addresses{.Jp107 = 0x14012DE70, .En107 = 0x1401313F0});
+    const char* const addrGetRawMouseDelta =
+        GetCodeAddressJpEn(version, textRegion, Addresses{.Jp107 = 0x1400F7FA0, .En107 = 0x1400F8620});
 
     // use unscaled timestep (camera rotation)
     {
@@ -321,6 +331,77 @@ void PatchMapControls(PatchExecData& execData,
         
         Emit_MOV_R64_IMM64(codespace, R64::RAX, std::bit_cast<uint64_t>(inject.JumpBackAddress));
         Emit_JMP_R64(codespace, R64::RAX);
+
+        execData.Codespace = codespace;
+    }
+
+    // use raw mouse deltas
+    if (useRawMouseInput) {
+        char* codespace = execData.Codespace;
+        char* const addressInjectPos = GetCodeAddressJpEn(version, textRegion, Addresses{.Jp107 = 0x140396D36, .En107 = 0x1403A0BE5});
+
+        const char* const addrRawMouseDeltaDivisor = codespace;
+        HyoutaUtils::MemWrite::WriteAdvUInt32(codespace, std::bit_cast<uint32_t>(6.0f));
+
+        int32_t offset;
+        std::memcpy(&offset, addressInjectPos + 9, 4);
+        const uint64_t addrGetAnalogInputAxes = std::bit_cast<uint64_t>(addressInjectPos + 13) + offset;
+
+        PageUnprotect page(logger, addressInjectPos - 5, 4);
+        std::memcpy(addressInjectPos - 5, addressInjectPos, 4);
+
+        // Inject pos:
+        //      mov     rcx, cs:qword_140C53290         48 8B 0D ?? ?? ?? ??
+        //      lea     rdx, [rsp+0E0h]                 48 8D 94 24 E0 00 00 00
+        //      xor     r9d, r9d                        45 33 C9
+        //   #  mov     [rsp+28h], rdi                  48 89 7C 24 28
+        // ->#  mov     [rsp+20h], edi                  89 7C 24 20
+        //   #  lea     r8d, [r9+1]                     45 8D 41 01
+        //   #  call    getAnalogInputAxes              E8 ?? ?? ?? ??
+        //      movss   xmm1, dword ptr [rsp+0E4h]      F3 0F 10 8C 24 E4 00 00 00
+        //      movss   xmm2, cs:dword_1407F1BEC        F3 0F 10 15 ?? ?? ?? ??
+        //   X  mulss   xmm1, xmm7                      F3 0F 59 CF
+        //   X  mulss   xmm1, xmm2                      F3 0F 59 CA
+        //   X  addss   xmm1, dword ptr [rbx+298h]      F3 0F 58 8B 98 02 00 00
+        const auto inject = InjectJumpIntoCode<14, PaddingInstruction::Nop>(logger, addressInjectPos - 1, R64::RAX, codespace);
+
+        BranchHelper1Byte jMouseSensitivity, jmpBack;
+
+        Emit_MOV_R64_IMM64(codespace, R64::RAX, std::bit_cast<uint64_t>(&RawMouseInput));
+        WriteInstruction40(codespace, 0x4889442428);        // mov [rsp+28h], rax
+        WriteInstruction32(codespace, 0x458d4101);          // lea r8d, [r9+1]
+        Emit_MOV_R64_IMM64(codespace, R64::RAX, addrGetAnalogInputAxes);
+        Emit_CALL_R64(codespace, R64::RAX);
+
+        WriteInstruction64(codespace, 0x83bc24e000000000);  // cmp dword ptr [rsp+0E0h], 0
+        jMouseSensitivity.WriteJump(codespace, JC::JNZ);
+        WriteInstruction64(codespace, 0x83bc24e400000000);  // cmp dword ptr [rsp+0E4h], 0
+        jmpBack.WriteJump(codespace, JC::JZ);
+
+        // if (dx != 0 || dy != 0), then multiply by (MouseSensitivity / RawMouseDeltaDivisor)
+        jMouseSensitivity.SetTarget(codespace);
+        Emit_MOV_R64_IMM64(codespace, R64::RCX, std::bit_cast<uint64_t>(addrGetInputSettings));
+        Emit_CALL_R64(codespace, R64::RCX);
+        Emit_MOV_R64_R64(codespace, R64::RCX, R64::RAX);
+        Emit_MOV_R64_IMM64(codespace, R64::RAX, std::bit_cast<uint64_t>(addrGetMouseSensitivity));
+        Emit_CALL_R64(codespace, R64::RAX);
+
+        // [rsp+0E0h] = (dx * MouseSensitivity) / k
+        // [rsp+0E4h] = (dy * MouseSensitivity) / k
+        Emit_MOVD_XMM_R32(codespace, XMM::XMM1, R32::EAX);
+        WriteInstruction24(codespace, 0x0f5bc9);            // cvtdq2ps xmm1, xmm1
+        Emit_MOV_R64_IMM64(codespace, R64::RCX, std::bit_cast<uint64_t>(addrRawMouseDeltaDivisor));
+        Emit_DIVSS_XMM_DwordPtrR64(codespace, XMM::XMM1, R64::RCX);
+        Emit_MOVSS_XMM_XMM(codespace, XMM::XMM2, XMM::XMM1);
+
+        Emit_MULSS_XMM_DwordPtrR64(codespace, XMM::XMM1, R64::RSP, 0xE0);
+        Emit_MULSS_XMM_DwordPtrR64(codespace, XMM::XMM2, R64::RSP, 0xE4);
+        Emit_MOVSS_DwordPtrR64_XMM(codespace, R64::RSP, XMM::XMM1, 0xE0);
+        Emit_MOVSS_DwordPtrR64_XMM(codespace, R64::RSP, XMM::XMM2, 0xE4);
+
+        jmpBack.SetTarget(codespace);
+        Emit_MOV_R64_IMM64(codespace, R64::RCX, std::bit_cast<uint64_t>(inject.JumpBackAddress));
+        Emit_JMP_R64(codespace, R64::RCX);
 
         execData.Codespace = codespace;
     }
