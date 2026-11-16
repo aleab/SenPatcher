@@ -7,12 +7,16 @@
 #include "x64/page_unprotect.h"
 
 namespace SenLib::Sen3 {
+static char IsFocusedMousePolling = 0;
+
 void PatchDisablePauseOnFocusLoss(PatchExecData& execData) {
     HyoutaUtils::Logger& logger = *execData.Logger;
     char* textRegion = execData.TextRegion;
     GameVersion version = execData.Version;
 
     using namespace SenPatcher::x64;
+    using JC = JumpCondition;
+
     char* silenceAudioIfUnfocusedPos1 = GetCodeAddressJpEn(version,
                                                            textRegion,
                                                            Addresses{.Jp106 = 0x1400f943b,
@@ -91,7 +95,6 @@ void PatchDisablePauseOnFocusLoss(PatchExecData& execData) {
             relativeGetKeyStateAddress + (skipMouseButtonsIfUnfocusedPos1 + 6);
         char* GameStateAddress = skipMouseButtonsIfUnfocusedPos2;
 
-        using JC = JumpCondition;
         {
             char* tmp = skipMouseButtonsIfUnfocusedPos1;
             PageUnprotect page(logger, tmp, 6);
@@ -126,6 +129,68 @@ void PatchDisablePauseOnFocusLoss(PatchExecData& execData) {
         WriteInstruction24(codespace, 0x6633c0); // xor ax,ax
         back_to_function_short.SetTarget(codespace);
         back_to_function.WriteJump(codespace, JC::JMP); // jmp back_to_function
+    }
+
+    // stop updating the mouse state if unfocused + clear cached mouse deltas
+    {
+        char* codespace = execData.Codespace;
+        char* const addressInjectPos = GetCodeAddressJpEn(version, textRegion, Addresses{.Jp107 = 0x1406BE276, .En107 = 0x1406CA6C6});
+        char* const addressReturnPos = GetCodeAddressJpEn(version, textRegion, Addresses{.Jp107 = 0x1406BE524, .En107 = 0x1406CA974});
+
+        char* const addrGameState = skipMouseButtonsIfUnfocusedPos2;
+
+        // Inject pos:
+        //      push    rbx                             40 53
+        //      sub     rsp, 40h                        48 83 EC 40
+        // ->#  movaps  xmmword ptr [rsp+30h], xmm6     0F 29 74 24 30
+        //   #  mov     rbx, rcx                        48 8B D9
+        //   #  movaps  xmmword ptr [rsp+20h], xmm7     0F 29 7C 24 20
+        //      call    sub_1406C1590                   E8 ?? ?? ?? ??
+        //      mov     rax, [rbx+10h]                  48 8B 43 10
+        const auto inject = InjectJumpIntoCode<13, PaddingInstruction::Nop>(logger, addressInjectPos, R64::RAX, codespace);
+
+        BranchHelper1Byte jNotFocused, jFocused, jRet;
+
+        std::memcpy(codespace,
+                    inject.OverwrittenInstructions.data(),
+                    inject.OverwrittenInstructions.size());
+        codespace += inject.OverwrittenInstructions.size();
+
+        Emit_MOV_R64_IMM64(codespace, R64::RAX, std::bit_cast<uint64_t>(&IsFocusedMousePolling));
+        
+        Emit_MOV_R64_IMM64(codespace, R64::RCX, std::bit_cast<uint64_t>(addrGameState));
+        Emit_MOV_R64_QwordPtrR64(codespace, R64::RCX, R64::RCX);
+        Emit_TEST_R64_R64(codespace, R64::RCX, R64::RCX);
+        jNotFocused.WriteJump(codespace, JC::JZ);
+        WriteInstruction48(codespace, 0x8a89e01c0000);      // mov cl, byte ptr [rcx+1CE0h]
+        Emit_TEST_R8_R8(codespace, R8::CL, R8::CL);
+        jFocused.WriteJump(codespace, JC::JNZ);
+
+        // not focused: if just lost focus, then clear deltas; return
+        jNotFocused.SetTarget(codespace);
+        WriteInstruction16(codespace, 0x8a08);              // mov cl, byte ptr [rax]
+        WriteInstruction24(codespace, 0xc60000);            // mov byte ptr [rax], 0
+        Emit_TEST_R8_R8(codespace, R8::CL, R8::CL);
+        jRet.WriteJump(codespace, JC::JZ);
+        Emit_XOR_R64_R64(codespace, R64::RAX, R64::RAX);
+        WriteInstruction48(codespace, 0x898364010000);      // mov dword ptr [rbx+164h], eax
+        WriteInstruction48(codespace, 0x898368010000);      // mov dword ptr [rbx+168h], eax
+
+        jRet.SetTarget(codespace);
+        Emit_MOV_R64_IMM64(codespace, R64::RCX, std::bit_cast<uint64_t>(addressReturnPos));
+        Emit_JMP_R64(codespace, R64::RCX);
+
+        // focused: if just got focus, then return; else continue
+        jFocused.SetTarget(codespace);
+        WriteInstruction16(codespace, 0x8a08);              // mov cl, byte ptr [rax]
+        WriteInstruction24(codespace, 0xc60001);            // mov byte ptr [rax], 1
+        Emit_TEST_R8_R8(codespace, R8::CL, R8::CL);
+        jRet.WriteJump(codespace, JC::JZ);
+        
+        Emit_MOV_R64_IMM64(codespace, R64::RCX, std::bit_cast<uint64_t>(inject.JumpBackAddress));
+        Emit_JMP_R64(codespace, R64::RCX);
+
+        execData.Codespace = codespace;
     }
 }
 } // namespace SenLib::Sen3

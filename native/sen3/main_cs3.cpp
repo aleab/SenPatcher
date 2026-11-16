@@ -959,9 +959,6 @@ static void* SetupHacks(HyoutaUtils::Logger& logger) {
     if (disablePauseOnFocusLoss) {
         PatchDisablePauseOnFocusLoss(patchExecData);
         Align16CodePage(logger, patchExecData.Codespace);
-
-        PatchStopCameraOnFocusLoss(patchExecData);
-        Align16CodePage(logger, patchExecData.Codespace);
     }
     if (forceXInput) {
         PatchForceXInput(patchExecData);
