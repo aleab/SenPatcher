@@ -98,6 +98,7 @@ void PatchMapControls(PatchExecData& execData,
                       bool invertMapCameraYAxis,
                       float mapCameraMinTiltDeg,
                       float defaultMapZoomLevel,
+                      float worldMapCursorSpeed,
                       bool useRawMouseInput,
                       bool adjustTimersForTurbo);
 void PatchBattleSubInfo(PatchExecData& execData, int battleSubInfoBitflag);

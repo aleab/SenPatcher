@@ -17,6 +17,7 @@ void PatchMapControls(PatchExecData& execData,
                       bool invertMapCameraYAxis,
                       float mapCameraMinTiltDeg,
                       float defaultMapZoomLevel,
+                      float worldMapCursorSpeed,
                       bool useRawMouseInput,
                       bool adjustTimersForTurbo) {
     HyoutaUtils::Logger& logger = *execData.Logger;
@@ -36,6 +37,8 @@ void PatchMapControls(PatchExecData& execData,
         GetCodeAddressJpEn(version, textRegion, Addresses{.Jp107 = 0x14012DE70, .En107 = 0x1401313F0});
     const char* const addrGetRawMouseDelta =
         GetCodeAddressJpEn(version, textRegion, Addresses{.Jp107 = 0x1400F7FA0, .En107 = 0x1400F8620});
+
+    #pragma region AREA MAP
 
     // use unscaled timestep (camera rotation)
     {
@@ -405,5 +408,97 @@ void PatchMapControls(PatchExecData& execData,
 
         execData.Codespace = codespace;
     }
+
+    #pragma endregion
+
+    #pragma region WORLD MAP
+
+    // use unscaled timestep
+    if (adjustTimersForTurbo) {
+        char* codespace = execData.Codespace;
+        char* const addressInjectPos = GetCodeAddressJpEn(version, textRegion, Addresses{.Jp107 = 0x14033EAE0, .En107 = 0x1403485E4});
+
+        int32_t offset = 0;
+        std::memcpy(&offset, addressInjectPos + 9, 4);
+        const uint64_t addrk = std::bit_cast<uint64_t>(addressInjectPos + 13) + offset;
+
+        // Inject pos:
+        //      xorps   xmm0, xmm0                      0F 57 C0
+        // ->#  cvtss2sd xmm0, xmm12                    F3 41 0F 5A C4
+        //   #  divsd   xmm0, cs:qword_14081B990        F2 0F 5E 05 ?? ?? ?? ??
+        //      cvtpd2ps xmm6, xmm0                     66 0F 5A F0
+        const auto inject = InjectJumpIntoCode<13, PaddingInstruction::Nop>(logger, addressInjectPos, R64::RCX, codespace);
+
+        Emit_MOV_R64_IMM64(codespace, R64::RCX, std::bit_cast<uint64_t>(&RealTimeStep));
+        Emit_MOVSS_XMM_DwordPtrR64(codespace, XMM::XMM0, R64::RCX);
+        WriteInstruction32(codespace, 0xf30f5ac0); // cvtss2sd xmm0, xmm0
+        Emit_MOV_R64_IMM64(codespace, R64::RCX, addrk);
+        Emit_DIVSD_XMM_QwordPtrR64(codespace, XMM::XMM0, R64::RCX);
+
+        Emit_MOV_R64_IMM64(codespace, R64::RCX, std::bit_cast<uint64_t>(inject.JumpBackAddress));
+        Emit_JMP_R64(codespace, R64::RCX);
+
+        execData.Codespace = codespace;
+    }
+
+    // invert camera Y axis
+    if (invertMapCameraYAxis) {
+        char* codespace = execData.Codespace;
+        char* const addressInjectPos = GetCodeAddressJpEn(version, textRegion, Addresses{.Jp107 = 0x14033ED03, .En107 = 0x14034880A});
+
+        // Inject pos:
+        //      movss   dword ptr [rbp+58h], xmm0       F3 0F 11 45 58
+        // ->#  movss   xmm1, dword ptr [rax+4]         F3 0F 10 48 04
+        //   #  movss   xmm0, dword ptr [rbx+94Ch]      F3 0F 10 83 4C 09 00 00
+        //      minss   xmm0, cs:dword_1407F57A0        F3 0F 5D 05 ?? ?? ?? ??
+        //      movss   dword ptr [rbp+5Ch], xmm1       F3 0F 11 4D 5C
+        const auto inject = InjectJumpIntoCode<13, PaddingInstruction::Nop>(logger, addressInjectPos, R64::R8, codespace);
+
+        std::memcpy(codespace,
+                    inject.OverwrittenInstructions.data(),
+                    inject.OverwrittenInstructions.size());
+        codespace += inject.OverwrittenInstructions.size();
+
+        Emit_MOV_R64_IMM64(codespace, R64::R8, std::bit_cast<uint64_t>(addrXmmSignMaskPackedSingle));
+        Emit_XORPS_XMM_XmmwordPtrR64(codespace, XMM::XMM1, R64::R8);
+
+        Emit_MOV_R64_IMM64(codespace, R64::R8, std::bit_cast<uint64_t>(inject.JumpBackAddress));
+        Emit_JMP_R64(codespace, R64::R8);
+
+        execData.Codespace = codespace;
+    }
+
+    // panning speed
+    worldMapCursorSpeed = std::clamp(fabsf(worldMapCursorSpeed), 0.1f, 2.0f);
+    if (worldMapCursorSpeed != 1.0f)  {
+        char* codespace = execData.Codespace;
+        char* const addressInjectPos = GetCodeAddressJpEn(version, textRegion, Addresses{.Jp107 = 0x14033EECC, .En107 = 0x1403489D3});
+
+        const char* const addrWorldMapCursorSpeed = codespace;
+        HyoutaUtils::MemWrite::WriteAdvUInt32(codespace, std::bit_cast<uint32_t>(worldMapCursorSpeed));
+
+        // Inject pos:
+        //      movss   xmm3, cs:dword_140807E8C    F3 0F 10 1D ?? ?? ?? ??
+        // ->#  mulss   xmm8, xmm6                  F3 44 0F 59 C6
+        //   #  mulss   xmm2, xmm6                  F3 0F 59 D6
+        //   #  ucomiss xmm8, xmm11                 45 0F 2E C3
+        const auto inject = InjectJumpIntoCode<13, PaddingInstruction::Nop>(logger, addressInjectPos, R64::RCX, codespace);
+
+        Emit_MOV_R64_IMM64(codespace, R64::RCX, std::bit_cast<uint64_t>(addrWorldMapCursorSpeed));
+        Emit_MULSS_XMM_DwordPtrR64(codespace, XMM::XMM8, R64::RCX);
+        Emit_MULSS_XMM_DwordPtrR64(codespace, XMM::XMM2, R64::RCX);
+
+        std::memcpy(codespace,
+                    inject.OverwrittenInstructions.data(),
+                    inject.OverwrittenInstructions.size());
+        codespace += inject.OverwrittenInstructions.size();
+
+        Emit_MOV_R64_IMM64(codespace, R64::RCX, std::bit_cast<uint64_t>(inject.JumpBackAddress));
+        Emit_JMP_R64(codespace, R64::RCX);
+
+        execData.Codespace = codespace;
+    }
+
+    #pragma endregion
 }
 } // namespace SenLib::Sen3
