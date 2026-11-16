@@ -101,6 +101,7 @@ void PatchMapControls(PatchExecData& execData,
                       float worldMapCursorSpeed,
                       bool useRawMouseInput,
                       bool adjustTimersForTurbo);
+void PatchTacticsMenuControls(PatchExecData& execData, bool adjustTimersForTurbo);
 void PatchBattleSubInfo(PatchExecData& execData, int battleSubInfoBitflag);
 void PatchButtonActivationFrequency(PatchExecData& execData);
 } // namespace SenLib::Sen3

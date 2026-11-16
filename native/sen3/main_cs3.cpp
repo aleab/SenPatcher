@@ -1023,6 +1023,9 @@ static void* SetupHacks(HyoutaUtils::Logger& logger) {
                          adjustTimersForTurbo);
         Align16CodePage(logger, patchExecData.Codespace);
 
+        PatchTacticsMenuControls(patchExecData, adjustTimersForTurbo);
+        Align16CodePage(logger, patchExecData.Codespace);
+
         PatchBattleSubInfo(patchExecData, battleSubInfoBitflag);
         Align16CodePage(logger, patchExecData.Codespace);
 
