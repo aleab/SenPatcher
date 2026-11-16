@@ -98,6 +98,7 @@ void PatchMapControls(PatchExecData& execData,
                       bool invertMapCameraYAxis,
                       float mapCameraMinTiltDeg,
                       float defaultMapZoomLevel,
+                      float minimapZoomLevel,
                       float worldMapCursorSpeed,
                       bool useRawMouseInput,
                       bool adjustTimersForTurbo);

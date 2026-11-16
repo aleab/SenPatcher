@@ -17,6 +17,7 @@ void PatchMapControls(PatchExecData& execData,
                       bool invertMapCameraYAxis,
                       float mapCameraMinTiltDeg,
                       float defaultMapZoomLevel,
+                      float minimapZoomLevel,
                       float worldMapCursorSpeed,
                       bool useRawMouseInput,
                       bool adjustTimersForTurbo) {
@@ -282,6 +283,39 @@ void PatchMapControls(PatchExecData& execData,
         const uint32_t uDefaultZoomLevel = std::bit_cast<uint32_t>(defaultMapZoomLevel);
         PageUnprotect page(logger, address, 4);
         std::memcpy(address, &uDefaultZoomLevel, 4);
+    }
+
+    // change minimap zoom level
+    minimapZoomLevel = std::clamp(fabsf(minimapZoomLevel), 0.5f, 2.5f);
+    if (minimapZoomLevel != 2.5f) {
+        char* codespace = execData.Codespace;
+        char* const addressInjectPos = GetCodeAddressJpEn(version, textRegion, Addresses{.Jp107 = 0x1403932BA, .En107 = 0x14039D16A});
+
+        const char* const addrMinimapZoomLevel = codespace;
+        HyoutaUtils::MemWrite::WriteAdvUInt32(codespace, std::bit_cast<uint32_t>(minimapZoomLevel * 200.0f));
+
+        int32_t offset = 0;
+        std::memcpy(&offset, addressInjectPos + 9, 4);
+        const uint64_t addrSubroutine = std::bit_cast<uint64_t>(addressInjectPos + 13) + offset;
+
+        // Inject pos:
+        //      movss   xmm1, cs:dword_1407EF570            F3 0F 10 0D ?? ?? ?? ??
+        //      mov     rcx, rbx                            48 8B CB
+        // ->#  movss   xmm7, cs:dword_14080B1A0            F3 0F 10 3D ?? ?? ?? ??
+        //   #  call    sub_140216CE0                       E8 ?? ?? ?? ??
+        //      movss   xmm1, cs:flt_1407EF5A0              F3 0F 10 0D ?? ?? ?? ??
+        //      mov     dword ptr [rbx+120h], 3F800000h     C7 83 20 01 00 00 00 00 80 3F
+        const auto inject = InjectJumpIntoCode<13, PaddingInstruction::Nop>(logger, addressInjectPos, R64::RAX, codespace);
+
+        Emit_MOV_R64_IMM64(codespace, R64::RAX, std::bit_cast<uint64_t>(addrMinimapZoomLevel));
+        Emit_MOVSS_XMM_DwordPtrR64(codespace, XMM::XMM7, R64::RAX);
+        Emit_MOV_R64_IMM64(codespace, R64::RAX, addrSubroutine);
+        Emit_CALL_R64(codespace, R64::RAX);
+
+        Emit_MOV_R64_IMM64(codespace, R64::RAX, std::bit_cast<uint64_t>(inject.JumpBackAddress));
+        Emit_JMP_R64(codespace, R64::RAX);
+
+        execData.Codespace = codespace;
     }
 
     // close map with d-pad down

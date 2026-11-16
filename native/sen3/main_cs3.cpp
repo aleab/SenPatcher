@@ -779,6 +779,7 @@ static void* SetupHacks(HyoutaUtils::Logger& logger) {
     bool invertMapCameraYAxis = true;
     float mapCameraMinTiltDeg = 45.0f;
     float defaultMapZoomLevel = 1.0f;
+    float minimapZoomLevel = 2.5f;
     float worldMapCursorSpeed = 1.0f;
     int battleSubInfoBitflag = 0b00000000;
 
@@ -884,6 +885,7 @@ static void* SetupHacks(HyoutaUtils::Logger& logger) {
                 check_boolean("CS3", "Map_Camera_InvertYAxis", invertMapCameraYAxis);
                 check_float("CS3", "Map_Camera_MinTiltDegrees", mapCameraMinTiltDeg);
                 check_float("CS3", "Map_Camera_DefaultZoomLevel", defaultMapZoomLevel);
+                check_float("CS3", "Map_Camera_MinimapZoomLevel", minimapZoomLevel);
                 check_float("CS3", "Map_World_CursorSpeed", worldMapCursorSpeed);
                 check_integer("CS3", "Battle_SubInfo_BitFlag", battleSubInfoBitflag, 2);
             }
@@ -1018,6 +1020,7 @@ static void* SetupHacks(HyoutaUtils::Logger& logger) {
                          invertMapCameraYAxis,
                          mapCameraMinTiltDeg,
                          defaultMapZoomLevel,
+                         minimapZoomLevel,
                          worldMapCursorSpeed,
                          useRawMouseInputForCamera,
                          adjustTimersForTurbo);
