@@ -1667,6 +1667,7 @@ if (SENPATCHER_BUILD_CS3HOOK)
 		sen3/exe_patch_camera_battle.cpp
 		sen3/exe_patch_map_controls.cpp
 		sen3/exe_patch_tactics_menu_controls.cpp
+		sen3/exe_patch_fishing.cpp
 		
 		sen3/exe_patch_button_activation_frequency.cpp
 		sen3/exe_patch_battle_sub_info.cpp

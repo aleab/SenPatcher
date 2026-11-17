@@ -1034,6 +1034,9 @@ static void* SetupHacks(HyoutaUtils::Logger& logger) {
 
         PatchButtonActivationFrequency(patchExecData);
         Align16CodePage(logger, patchExecData.Codespace);
+
+        PatchFishing(patchExecData, adjustTimersForTurbo);
+        Align16CodePage(logger, patchExecData.Codespace);
     }
 
     // mark newly allocated page as executable

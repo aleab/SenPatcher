@@ -105,4 +105,5 @@ void PatchMapControls(PatchExecData& execData,
 void PatchTacticsMenuControls(PatchExecData& execData, bool adjustTimersForTurbo);
 void PatchBattleSubInfo(PatchExecData& execData, int battleSubInfoBitflag);
 void PatchButtonActivationFrequency(PatchExecData& execData);
+void PatchFishing(PatchExecData& execData, bool adjustTimersForTurbo);
 } // namespace SenLib::Sen3
