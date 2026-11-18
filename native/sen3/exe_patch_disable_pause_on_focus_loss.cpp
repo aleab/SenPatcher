@@ -58,8 +58,6 @@ void PatchDisablePauseOnFocusLoss(PatchExecData& execData) {
         branch.SetTarget(silenceAudioIfUnfocusedPos2);
         branch.WriteJump(tmp, JumpCondition::JMP);
 
-        // the rest of this we reserve for the mouse click asm below
-        // (there's not enough space there to write a 12byte absolute jmp)
         for (size_t i = 2; i < distance; ++i) {
             *tmp++ = static_cast<char>(0xcc); // int 3
         }
@@ -72,63 +70,6 @@ void PatchDisablePauseOnFocusLoss(PatchExecData& execData) {
         for (size_t i = 0; i < 6; ++i) {
             *tmp++ = static_cast<char>(0x90); // nop
         }
-    }
-
-    // avoid processing mouse clicks when unfocused
-    // (this previously happened only implicitly because the game didn't run...)
-    // assemble some logic to skip mouse button processing when unfocused
-    {
-        char* codespaceStart = (silenceAudioIfUnfocusedPos1) + 2;
-        char* codespaceEnd = silenceAudioIfUnfocusedPos2;
-        char* codespace = codespaceStart;
-
-        BranchHelper4Byte jump_to_codespace;
-        jump_to_codespace.SetTarget(codespace);
-        BranchHelper4Byte back_to_function;
-        BranchHelper1Byte back_to_function_short;
-        BranchHelper1Byte skip_processing;
-
-        back_to_function.SetTarget(skipMouseButtonsIfUnfocusedPos1 + 6);
-        int32_t relativeGetKeyStateAddress;
-        std::memcpy(&relativeGetKeyStateAddress, skipMouseButtonsIfUnfocusedPos1 + 2, 4);
-        char* GetKeyStateAddress =
-            relativeGetKeyStateAddress + (skipMouseButtonsIfUnfocusedPos1 + 6);
-        char* GameStateAddress = skipMouseButtonsIfUnfocusedPos2;
-
-        {
-            char* tmp = skipMouseButtonsIfUnfocusedPos1;
-            PageUnprotect page(logger, tmp, 6);
-            jump_to_codespace.WriteJump(tmp, JC::JMP); // jmp jump_to_codespace
-            *tmp = static_cast<char>(0x90);            // nop
-        }
-
-        const auto WriteRelativeAddress32 = [](char*& codepos, char* absoluteTarget) {
-            char* absoluteHere = codepos + 4;
-            int32_t a = static_cast<int32_t>(absoluteTarget - absoluteHere);
-            std::memcpy(codepos, &a, 4);
-            codepos += 4;
-        };
-
-        WriteInstruction24(codespace, 0x488d05u); // lea rax,[address_that_holds_game_state]
-        WriteRelativeAddress32(codespace, GameStateAddress);
-        WriteInstruction24(codespace, 0x488b00u);     // mov rax,[rax]
-        WriteInstruction24(codespace, 0x4885c0u);     // test rax,rax
-        skip_processing.WriteJump(codespace, JC::JZ); // jz skip_processing
-        WriteInstruction24(codespace, 0x0fb680u);     // movzx eax,byte ptr[rax+1ce0h]
-        WriteInstruction32(codespace, 0xe01c0000u);
-        WriteInstruction16(codespace, 0x85c0);        // test eax,eax
-        skip_processing.WriteJump(codespace, JC::JZ); // jz skip_processing
-        WriteInstruction24(codespace, 0x488d05u);     // lea rax,[GetKeyState]
-        WriteRelativeAddress32(codespace, GetKeyStateAddress);
-        WriteInstruction24(codespace, 0x488b00u);             // mov rax,[rax]
-        WriteInstruction24(codespace, 0x4885c0u);             // test rax,rax
-        skip_processing.WriteJump(codespace, JC::JZ);         // jz skip_processing
-        WriteInstruction16(codespace, 0xffd0);                // call rax
-        back_to_function_short.WriteJump(codespace, JC::JMP); // jmp back_to_function_short
-        skip_processing.SetTarget(codespace);
-        WriteInstruction24(codespace, 0x6633c0); // xor ax,ax
-        back_to_function_short.SetTarget(codespace);
-        back_to_function.WriteJump(codespace, JC::JMP); // jmp back_to_function
     }
 
     // stop updating the mouse state if unfocused + clear cached mouse deltas
@@ -160,25 +101,9 @@ void PatchDisablePauseOnFocusLoss(PatchExecData& execData) {
         
         Emit_MOV_R64_IMM64(codespace, R64::RCX, std::bit_cast<uint64_t>(addrGameState));
         Emit_MOV_R64_QwordPtrR64(codespace, R64::RCX, R64::RCX);
-        Emit_TEST_R64_R64(codespace, R64::RCX, R64::RCX);
-        jNotFocused.WriteJump(codespace, JC::JZ);
         WriteInstruction48(codespace, 0x8a89e01c0000);      // mov cl, byte ptr [rcx+1CE0h]
         Emit_TEST_R8_R8(codespace, R8::CL, R8::CL);
-        jFocused.WriteJump(codespace, JC::JNZ);
-
-        // not focused: if just lost focus, then clear deltas; return
-        jNotFocused.SetTarget(codespace);
-        WriteInstruction16(codespace, 0x8a08);              // mov cl, byte ptr [rax]
-        WriteInstruction24(codespace, 0xc60000);            // mov byte ptr [rax], 0
-        Emit_TEST_R8_R8(codespace, R8::CL, R8::CL);
-        jRet.WriteJump(codespace, JC::JZ);
-        Emit_XOR_R64_R64(codespace, R64::RAX, R64::RAX);
-        WriteInstruction48(codespace, 0x898364010000);      // mov dword ptr [rbx+164h], eax
-        WriteInstruction48(codespace, 0x898368010000);      // mov dword ptr [rbx+168h], eax
-
-        jRet.SetTarget(codespace);
-        Emit_MOV_R64_IMM64(codespace, R64::RCX, std::bit_cast<uint64_t>(addressReturnPos));
-        Emit_JMP_R64(codespace, R64::RCX);
+        jNotFocused.WriteJump(codespace, JC::JZ);
 
         // focused: if just got focus, then return; else continue
         jFocused.SetTarget(codespace);
@@ -189,6 +114,101 @@ void PatchDisablePauseOnFocusLoss(PatchExecData& execData) {
         
         Emit_MOV_R64_IMM64(codespace, R64::RCX, std::bit_cast<uint64_t>(inject.JumpBackAddress));
         Emit_JMP_R64(codespace, R64::RCX);
+
+        // not focused: if just lost focus, then clear deltas; return
+        jNotFocused.SetTarget(codespace);
+        WriteInstruction16(codespace, 0x8a08);              // mov cl, byte ptr [rax]
+        WriteInstruction24(codespace, 0xc60000);            // mov byte ptr [rax], 0
+        Emit_TEST_R8_R8(codespace, R8::CL, R8::CL);
+        jRet.WriteJump(codespace, JC::JZ);
+        WriteInstruction16(codespace, 0x31c0);              // xor eax, eax
+        WriteInstruction48(codespace, 0x898364010000);      // mov dword ptr [rbx+164h], eax
+        WriteInstruction48(codespace, 0x898368010000);      // mov dword ptr [rbx+168h], eax
+
+        jRet.SetTarget(codespace);
+        Emit_XOR_R64_R64(codespace, R64::RAX, R64::RAX);
+        Emit_MOV_R64_IMM64(codespace, R64::RCX, std::bit_cast<uint64_t>(addressReturnPos));
+        Emit_JMP_R64(codespace, R64::RCX);
+
+        execData.Codespace = codespace;
+    }
+
+    // stop processing button presses when unfocused
+    {
+        char* codespace = execData.Codespace;
+        char* const addressInjectPos = GetCodeAddressJpEn(version, textRegion, Addresses{.Jp107 = 0x1400F8124, .En107 = 0x1400F87A4});
+
+        char* const addrGameState = skipMouseButtonsIfUnfocusedPos2;
+
+        // Inject pos:
+        //      sub     rsp, 28h            48 83 EC 28
+        // ->#  movsxd  r10, edx            4C 63 D2
+        //   #  cmp     r10d, 19h           41 83 FA 19
+        //   #  ja      loc_1400F8868       0F 87 ?? ?? ?? ??
+        //      lea     r11, [rcx+r10*4]    4E 8D 1C 91
+        //      mov     rax, r10            49 8B C2
+        const auto inject = InjectJumpIntoCode<13, PaddingInstruction::Nop>(logger, addressInjectPos, R64::RAX, codespace);
+
+        BranchHelper1Byte jRet;
+
+        Emit_MOV_R64_IMM64(codespace, R64::RAX, std::bit_cast<uint64_t>(addrGameState));
+        Emit_MOV_R64_QwordPtrR64(codespace, R64::RAX, R64::RAX);
+        WriteInstruction48(codespace, 0x8a80e01c0000);      // mov al, byte ptr [rax+1CE0h]
+        Emit_TEST_R8_R8(codespace, R8::AL, R8::AL);
+        jRet.WriteJump(codespace, JC::JZ);
+
+        std::memcpy(codespace, inject.OverwrittenInstructions.data(), 7);
+        codespace += 7;
+        jRet.WriteJump(codespace, JC::JA);
+
+        Emit_MOV_R64_IMM64(codespace, R64::RAX, std::bit_cast<uint64_t>(inject.JumpBackAddress));
+        Emit_JMP_R64(codespace, R64::RAX);
+
+        jRet.SetTarget(codespace);
+        Emit_XOR_R64_R64(codespace, R64::RAX, R64::RAX);
+        Emit_ADD_R64_IMM32(codespace, R64::RSP, 0x28);
+        Emit_RET(codespace);
+
+        execData.Codespace = codespace;
+    }
+
+    // stop processing controller axes when unfocused
+    {
+        char* codespace = execData.Codespace;
+        char* const addressInjectPos = GetCodeAddressJpEn(version, textRegion, Addresses{.Jp107 = 0x1406B7D6D, .En107 = 0x1406C41BD});
+
+        char* const addrGameState = skipMouseButtonsIfUnfocusedPos2;
+
+        // Inject pos:
+        //      mov     [rsp+8], rbx                            48 89 5C 24 08
+        //      movsd   xmm2, qword ptr cs:xmmword_1408EE2A0    F2 0F 10 15 ?? ?? ?? ??
+        // ->#  xorps   xmm3, xmm3                              0F 57 DB
+        //   #  mov     eax, r8d                                41 8B C0
+        //   #  xorps   xmm1, xmm1                              0F 57 C9
+        //   #  movsxd  rbx, edx                                48 63 DA
+        //      mov     r11, [rcx+rax*8+80h]                    4C 8B 9C C1 80 00 00 00
+        const auto inject = InjectJumpIntoCode<12>(logger, addressInjectPos, R64::RBX, codespace);
+
+        BranchHelper1Byte jRet;
+
+        Emit_MOV_R64_IMM64(codespace, R64::RBX, std::bit_cast<uint64_t>(addrGameState));
+        Emit_MOV_R64_QwordPtrR64(codespace, R64::RBX, R64::RBX);
+        WriteInstruction48(codespace, 0x8a9be01c0000);      // mov bl, byte ptr [rbx+1CE0h]
+        Emit_TEST_R8_R8(codespace, R8::BL, R8::BL);
+        jRet.WriteJump(codespace, JC::JZ);
+
+        std::memcpy(codespace,
+                    inject.OverwrittenInstructions.data(),
+                    inject.OverwrittenInstructions.size());
+        codespace += inject.OverwrittenInstructions.size();
+
+        Emit_MOV_R64_IMM64(codespace, R64::R11, std::bit_cast<uint64_t>(inject.JumpBackAddress));
+        Emit_JMP_R64(codespace, R64::R11);
+
+        jRet.SetTarget(codespace);
+        Emit_XORPS_XMM_XMM(codespace, XMM::XMM0, XMM::XMM0);
+        WriteInstruction40(codespace, 0x488b5c2408);        // mov rbx, [rsp+8]
+        Emit_RET(codespace);
 
         execData.Codespace = codespace;
     }
