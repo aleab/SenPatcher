@@ -3,6 +3,7 @@
 #include <charconv>
 #include <cstdint>
 #include <cstring>
+#include <format>
 #include <memory>
 #include <optional>
 #include <string>
@@ -782,6 +783,7 @@ static void* SetupHacks(HyoutaUtils::Logger& logger) {
     float minimapZoomLevel = 2.5f;
     float worldMapCursorSpeed = 1.0f;
     int battleSubInfoBitflag = 0b00000000;
+    uint64_t keyBindingsNotebook = 0x0000000000000000;
 
     {
         std::string settingsFilePath;
@@ -817,25 +819,25 @@ static void* SetupHacks(HyoutaUtils::Logger& logger) {
                         }
                     };
                 const auto check_integer =
-                    [&](std::string_view section, std::string_view key, int& i, int base = 10) {
+                    [&]<typename T>(std::string_view section, std::string_view key, T& i, int base = 10) {
                         const auto* kvp = ini.FindValue(section, key);
                         if (kvp) {
-                            int intval = 0;
-                            const auto [_, ec] = std::from_chars(
-                                kvp->Value.data(), kvp->Value.data() + kvp->Value.size(), intval, base);
-                            if (ec == std::errc()) {
-                                logger.Log("Value ");
-                                logger.Log(key);
-                                logger.Log(" set to ");
-                                logger.LogInt(intval);
-                                logger.Log(".\n");
-                                i = intval;
-                            } else {
-                                logger.Log("Value ");
-                                logger.Log(key);
-                                logger.Log(" not found in ini, leaving default.\n");
+                            char* endPtr;
+                            const char* str = kvp->Value.data();
+                            if (kvp->Value.size() > 2 && *str == '0' && (*(str + 1) == 'b' || *(str + 1) == 'B')) {
+                                base = 2;
+                                str += 2;
+                            }
+
+                            errno = 0;
+                            T value = std::strtoull(str, &endPtr, base);
+                            if (errno == 0 && endPtr == kvp->Value.data() + kvp->Value.size()) {
+                                logger.Log(std::format("Value {} set to {}.\n", key, value));
+                                i = value;
+                                return;
                             }
                         }
+                        logger.Log(std::format("Value {} not found in ini, leaving default ({}).\n", key, i));
                     };
                 const auto check_float =
                     [&](std::string_view section, std::string_view key, float& f) {
@@ -876,6 +878,7 @@ static void* SetupHacks(HyoutaUtils::Logger& logger) {
                 check_boolean("CS3", "FixDlcFrenchBounds", fixDlcFrenchBounds);
                 check_boolean("CS3", "AllowCustomDlcMultiuse", allowCustomDlcMultiuse);
                 check_boolean("CS3", "DisableMovementMotionBlur", disableMotionBlur);
+
                 check_boolean("CS3", "Camera_UseRawMouseInput", useRawMouseInputForCamera);
                 check_boolean("CS3", "Battle_Camera_DisableIdleRotation", disableBattleCameraIdleRotation);
                 check_boolean("CS3", "Battle_Camera_DisableTiltReset", disableBattleCameraTiltReset);
@@ -888,6 +891,7 @@ static void* SetupHacks(HyoutaUtils::Logger& logger) {
                 check_float("CS3", "Map_Camera_MinimapZoomLevel", minimapZoomLevel);
                 check_float("CS3", "Map_World_CursorSpeed", worldMapCursorSpeed);
                 check_integer("CS3", "Battle_SubInfo_BitFlag", battleSubInfoBitflag, 2);
+                check_integer("CS3", "KeyBindings_Notebook", keyBindingsNotebook, 0);
             }
         }
     }
@@ -1037,6 +1041,11 @@ static void* SetupHacks(HyoutaUtils::Logger& logger) {
 
         PatchFishing(patchExecData, adjustTimersForTurbo);
         Align16CodePage(logger, patchExecData.Codespace);
+
+        if (keyBindingsNotebook != 0) {
+            PatchNotebookKeyBindings(patchExecData, keyBindingsNotebook);
+            Align16CodePage(logger, patchExecData.Codespace);
+        }
     }
 
     // mark newly allocated page as executable

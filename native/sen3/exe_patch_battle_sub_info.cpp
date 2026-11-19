@@ -19,19 +19,19 @@ void PatchBattleSubInfo(PatchExecData& execData, int battleSubInfoBitflag) {
     using JC = JumpCondition;
 
     // BIT FLAG:
-    //           .—— W: always show enemy break bars
-    //           | .—— X: always show enemy HP bars
-    //           | | .—— Y: always show unbalance ratings under player character portraits
-    //           | | | .—— Z: always show status effects
-    //           | | | |
+    //           ┌─ W: always show enemy break bars
+    //           │ ┌─ X: always show enemy HP bars
+    //           │ │ ┌─ Y: always show unbalance ratings under player character portraits
+    //           │ │ │ ┌─ Z: always show status effects
+    //           │ │ │ │
     // .—————————+—+—+—+—.
     // | S T U V W X Y Z |
     // '—+—+—+—+—————————'
-    //   | | | |       
-    //   | | | '—— V: show player characters' CP bars (hold button)
-    //   | | '—— U: show player characters' EP bars (hold button)
-    //   | '—— T: 0
-    //   '—— S: 0
+    //   │ │ │ │       
+    //   │ │ │ └─ V: show player characters' CP bars (hold button)
+    //   │ │ └─ U: show player characters' EP bars (hold button)
+    //   │ └─ T: 0
+    //   └─ S: 0
 
     // Z: always show status effects
     // Y: always show unbalance ratings under player character portraits
