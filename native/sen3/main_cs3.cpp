@@ -783,6 +783,7 @@ static void* SetupHacks(HyoutaUtils::Logger& logger) {
     float minimapZoomLevel = 2.5f;
     float worldMapCursorSpeed = 1.0f;
     int battleSubInfoBitflag = 0b00000000;
+    bool useContextualMouseWheel = false;
     uint64_t keyBindingsNotebook = 0x0000000000000000;
 
     {
@@ -891,6 +892,7 @@ static void* SetupHacks(HyoutaUtils::Logger& logger) {
                 check_float("CS3", "Map_Camera_MinimapZoomLevel", minimapZoomLevel);
                 check_float("CS3", "Map_World_CursorSpeed", worldMapCursorSpeed);
                 check_integer("CS3", "Battle_SubInfo_BitFlag", battleSubInfoBitflag, 2);
+                check_boolean("CS3", "UseContextualMouseWheel", useContextualMouseWheel);
                 check_integer("CS3", "KeyBindings_Notebook", keyBindingsNotebook, 0);
             }
         }
@@ -1041,6 +1043,11 @@ static void* SetupHacks(HyoutaUtils::Logger& logger) {
 
         PatchFishing(patchExecData, adjustTimersForTurbo);
         Align16CodePage(logger, patchExecData.Codespace);
+
+        if (useContextualMouseWheel) {
+            PatchContextualMouseWheel(patchExecData);
+            Align16CodePage(logger, patchExecData.Codespace);
+        }
 
         if (keyBindingsNotebook != 0) {
             PatchNotebookKeyBindings(patchExecData, keyBindingsNotebook);

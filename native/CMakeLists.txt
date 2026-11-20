@@ -1668,6 +1668,7 @@ if (SENPATCHER_BUILD_CS3HOOK)
 		sen3/exe_patch_map_controls.cpp
 		sen3/exe_patch_tactics_menu_controls.cpp
 		sen3/exe_patch_fishing.cpp
+		sen3/exe_patch_contextual_mouse_wheel.cpp
 		sen3/exe_patch_notebook_key_bindings.cpp
 		
 		sen3/exe_patch_button_activation_frequency.cpp
