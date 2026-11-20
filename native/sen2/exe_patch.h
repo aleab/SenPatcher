@@ -76,4 +76,5 @@ void PatchFishing(PatchExecData& execData, bool adjustTimersForTurbo);
 void PatchHorseRiding(PatchExecData& execData, float maxCameraDistance);
 void PatchBikeRiding(PatchExecData& execData, int disableCameraAutoCentering);
 void PatchStopCameraOnFocusLoss(PatchExecData& execData);
+void PatchSelectSepithMassWhenOpeningExchange(PatchExecData& execData);
 } // namespace SenLib::Sen2

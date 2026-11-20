@@ -108,4 +108,5 @@ void PatchButtonActivationFrequency(PatchExecData& execData);
 void PatchFishing(PatchExecData& execData, bool adjustTimersForTurbo);
 void PatchContextualMouseWheel(PatchExecData& execData);
 void PatchNotebookKeyBindings(PatchExecData& execData, uint64_t keyBindings);
+void PatchSelectSepithMassWhenOpeningExchange(PatchExecData& execData);
 } // namespace SenLib::Sen3

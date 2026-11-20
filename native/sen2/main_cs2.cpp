@@ -812,6 +812,9 @@ static void* SetupHacks(HyoutaUtils::Logger& logger) {
     SenLib::Sen2::PatchBikeRiding(patchExecData, disableBikeCameraAutoCentering);
     Align16CodePage(logger, patchExecData.Codespace);
 
+    SenLib::Sen2::PatchSelectSepithMassWhenOpeningExchange(patchExecData);
+    Align16CodePage(logger, patchExecData.Codespace);
+
     // mark newly allocated page as executable
     {
         DWORD tmpdword;

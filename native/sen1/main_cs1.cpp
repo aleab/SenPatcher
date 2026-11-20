@@ -768,6 +768,9 @@ static void* SetupHacks(HyoutaUtils::Logger& logger) {
     SenLib::Sen1::PatchFishing(patchExecData, adjustTimersForTurbo);
     Align16CodePage(logger, patchExecData.Codespace);
 
+    SenLib::Sen1::PatchSelectSepithMassWhenOpeningExchange(patchExecData);
+    Align16CodePage(logger, patchExecData.Codespace);
+
     // mark newly allocated page as executable
     {
         DWORD tmpdword;

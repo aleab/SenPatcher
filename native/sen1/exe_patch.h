@@ -67,4 +67,5 @@ void PatchMapControls(PatchExecData& execData,
                       float defaultMapZoomLevel,
                       bool adjustTimersForTurbo);
 void PatchFishing(PatchExecData& execData, bool adjustTimersForTurbo);
+void PatchSelectSepithMassWhenOpeningExchange(PatchExecData& execData);
 } // namespace SenLib::Sen1

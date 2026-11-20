@@ -1053,6 +1053,9 @@ static void* SetupHacks(HyoutaUtils::Logger& logger) {
             PatchNotebookKeyBindings(patchExecData, keyBindingsNotebook);
             Align16CodePage(logger, patchExecData.Codespace);
         }
+
+        PatchSelectSepithMassWhenOpeningExchange(patchExecData);
+        Align16CodePage(logger, patchExecData.Codespace);
     }
 
     // mark newly allocated page as executable
