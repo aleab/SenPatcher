@@ -726,7 +726,7 @@ static void* SetupHacks(HyoutaUtils::Logger& logger) {
                                                                     .En107 = 0x1405e02a0}));
 
     // allocate extra page for code
-    const size_t newPageLength = 0x1000;
+    const size_t newPageLength = 0x1400;
     char* newPage =
         static_cast<char*>(VirtualAlloc(nullptr, newPageLength, MEM_COMMIT, PAGE_READWRITE));
     if (!newPage) {
