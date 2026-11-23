@@ -1044,6 +1044,9 @@ static void* SetupHacks(HyoutaUtils::Logger& logger) {
         PatchFishing(patchExecData, adjustTimersForTurbo);
         Align16CodePage(logger, patchExecData.Codespace);
 
+        PatchBikeRiding(patchExecData);
+        Align16CodePage(logger, patchExecData.Codespace);
+
         if (useContextualMouseWheel) {
             PatchContextualMouseWheel(patchExecData);
             Align16CodePage(logger, patchExecData.Codespace);

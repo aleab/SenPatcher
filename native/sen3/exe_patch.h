@@ -106,6 +106,7 @@ void PatchTacticsMenuControls(PatchExecData& execData, bool adjustTimersForTurbo
 void PatchBattleSubInfo(PatchExecData& execData, int battleSubInfoBitflag);
 void PatchButtonActivationFrequency(PatchExecData& execData);
 void PatchFishing(PatchExecData& execData, bool adjustTimersForTurbo);
+void PatchBikeRiding(PatchExecData& execData);
 void PatchContextualMouseWheel(PatchExecData& execData);
 void PatchNotebookKeyBindings(PatchExecData& execData, uint64_t keyBindings);
 void PatchSelectSepithMassWhenOpeningExchange(PatchExecData& execData);
