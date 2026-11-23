@@ -213,5 +213,63 @@ void PatchContextualMouseWheel(PatchExecData& execData) {
 
         execData.Codespace = codespace;
     }
+
+    // zoom in equipment and costumes menus
+    {
+        char* codespace = execData.Codespace;
+        char* const addressInjectPos = GetCodeAddressJpEn(version, textRegion, Addresses{.Jp107 = 0x140219663, .En107 = 0x14021F853});
+        char* const addressSkipPos =
+            GetCodeAddressJpEn(version, textRegion, Addresses{.Jp107 = 0x14021970D, .En107 = 0x14021F8FD}); // loc_14021F8FD
+
+        const char* const addrDeltaScaleFactor = codespace;
+        HyoutaUtils::MemWrite::WriteAdvUInt32(codespace, std::bit_cast<uint32_t>(800.0f));
+
+        // Inject pos:
+        //      movss   xmm10, dword ptr [rsp+118h]     F3 44 0F 10 94 24 18 01 00 00
+        // ->#  mov     rcx, cs:qword_140C53290         48 8B 0D ?? ?? ?? ??
+        //   #  xor     r8d, r8d                        45 33 C0
+        //   #  mov     r9b, 1                          41 B1 01
+        //      lea     edx, [r8+6]                     41 8D 50 06
+        //      call    isButtonPressed                 E8 ?? ?? ?? ??
+        //      test    al, al                          84 C0
+        //      jz      short loc_14021F8A3             74 36
+        //      movss   xmm0, dword ptr [rbx+3BCh]      F3 0F 10 83 BC 03 00 00
+        //      ...
+        //      jmp     short loc_14021F8FD
+        const auto inject = InjectJumpIntoCode<13, PaddingInstruction::Nop>(logger, addressInjectPos, R64::RCX, codespace);
+
+        BranchHelper1Byte jmpBack;
+
+        Emit_MOV_R64_IMM64(codespace, R64::RDX, std::bit_cast<uint64_t>(addrInputHandlerPtr));
+        Emit_MOV_R64_QwordPtrR64(codespace, R64::RDX, R64::RDX);
+
+        WriteInstruction56(codespace, 0x488b8a90120000);    // mov rcx, [rdx+1290h]
+        WriteInstruction48(codespace, 0x8b816c010000);      // mov eax, dword ptr [rcx+16Ch]
+        WriteInstruction16(codespace, 0x85c0);              // test eax, eax
+        jmpBack.WriteJump(codespace, JC::JZ);
+
+        Emit_MOVD_XMM_R32(codespace, XMM::XMM0, R32::EAX);
+        WriteInstruction24(codespace, 0x0f5bc0);            // cvtdq2ps xmm0, xmm0
+
+        // CurrentZoom = CurrentZoom - delta / k
+        Emit_MOV_R64_IMM64(codespace, R64::RCX, std::bit_cast<uint64_t>(addrDeltaScaleFactor));
+        Emit_DIVSS_XMM_DwordPtrR64(codespace, XMM::XMM0, R64::RCX);
+        Emit_MOVSS_XMM_DwordPtrR64(codespace, XMM::XMM2, R64::RBX, 0x3c8);
+        Emit_SUBSS_XMM_XMM(codespace, XMM::XMM2, XMM::XMM0);
+
+        WriteInstruction24(codespace, 0x40b601);            // mov sil, 1
+        Emit_MOV_R64_IMM64(codespace, R64::RAX, std::bit_cast<uint64_t>(addressSkipPos));
+        Emit_JMP_R64(codespace, R64::RAX);
+
+        jmpBack.SetTarget(codespace);
+        Emit_MOV_R64_R64(codespace, R64::RCX, R64::RDX);
+        std::memcpy(codespace, inject.OverwrittenInstructions.data() + 7, 6);
+        codespace += 6;
+
+        Emit_MOV_R64_IMM64(codespace, R64::RAX, std::bit_cast<uint64_t>(inject.JumpBackAddress));
+        Emit_JMP_R64(codespace, R64::RAX);
+
+        execData.Codespace = codespace;
+    }
 }
 } // namespace SenLib::Sen3
