@@ -17,8 +17,10 @@ void PatchNotebookKeyBindings(PatchExecData& execData, uint64_t keyBindings) {
     using namespace SenPatcher::x64;
     using JC = JumpCondition;
 
-    char* const addressGetAsyncKeyState =
+    char* const addrGetAsyncKeyState =
         GetCodeAddressJpEn(version, textRegion, Addresses{.Jp107 = 0x1407DD7C8, .En107 = 0x1407EA7C8});
+    char* const addrGameState =
+        GetCodeAddressJpEn(version, textRegion, Addresses{.Jp107 = 0x141D43E00, .En107 = 0x141D59FA0});
 
     const std::pair<uint32_t, uint32_t> notebooks[8] = {
         {(uint32_t)((keyBindings >> 56) & 0xFF), 0u}, // main
@@ -55,6 +57,12 @@ void PatchNotebookKeyBindings(PatchExecData& execData, uint64_t keyBindings) {
 
         BranchHelper4Byte jmpBack;
 
+        Emit_MOV_R64_IMM64(codespace, R64::RCX, std::bit_cast<uint64_t>(addrGameState));
+        Emit_MOV_R64_QwordPtrR64(codespace, R64::RCX, R64::RCX);
+        WriteInstruction48(codespace, 0x8a89e01c0000);      // mov cl, byte ptr [rcx+1CE0h]
+        Emit_TEST_R8_R8(codespace, R8::CL, R8::CL);
+        jmpBack.WriteJump(codespace, JC::JZ);
+
         for (auto& notebook : notebooks) {
             const uint32_t vk = std::get<0>(notebook);
             const uint32_t id = std::get<1>(notebook);
@@ -63,7 +71,7 @@ void PatchNotebookKeyBindings(PatchExecData& execData, uint64_t keyBindings) {
                 BranchHelper1Byte jNext;
 
                 Emit_MOV_R64_IMM64(codespace, R64::RCX, vk);
-                Emit_MOV_R64_IMM64(codespace, R64::RAX, std::bit_cast<uint64_t>(addressGetAsyncKeyState));
+                Emit_MOV_R64_IMM64(codespace, R64::RAX, std::bit_cast<uint64_t>(addrGetAsyncKeyState));
                 Emit_MOV_R64_QwordPtrR64(codespace, R64::RAX, R64::RAX);
                 Emit_CALL_R64(codespace, R64::RAX);
                 WriteInstruction24(codespace, 0x6685c0);    // test ax, ax
