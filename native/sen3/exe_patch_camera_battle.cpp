@@ -229,7 +229,7 @@ void PatchBattleCamera(PatchExecData& execData,
                 Emit_MOV_R64_IMM64(codespace, R64::RCX, std::bit_cast<uint64_t>(addrInputHandlerPtr));
                 Emit_MOV_R64_QwordPtrR64(codespace, R64::RCX, R64::RCX);
                 WriteInstruction24(codespace, 0x4533c0);    // xor r8d, r8d
-                WriteInstruction24(codespace, 0x41b101);    // xor r9b, 1
+                WriteInstruction24(codespace, 0x41b101);    // mov r9b, 1
                 WriteInstruction32(codespace, 0x418d5005);  // lea edx, [r8+5]
                 Emit_MOV_R64_IMM64(codespace, R64::RAX, std::bit_cast<uint64_t>(addrIsButtonPressed));
                 Emit_CALL_R64(codespace, R64::RAX);
