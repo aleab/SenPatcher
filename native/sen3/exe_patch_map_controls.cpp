@@ -36,8 +36,6 @@ void PatchMapControls(PatchExecData& execData,
         GetCodeAddressJpEn(version, textRegion, Addresses{.Jp107 = 0x14012DD70, .En107 = 0x1401312F0});
     const char* const addrGetMouseSensitivity =
         GetCodeAddressJpEn(version, textRegion, Addresses{.Jp107 = 0x14012DE70, .En107 = 0x1401313F0});
-    const char* const addrGetRawMouseDelta =
-        GetCodeAddressJpEn(version, textRegion, Addresses{.Jp107 = 0x1400F7FA0, .En107 = 0x1400F8620});
 
     #pragma region AREA MAP
 
@@ -377,8 +375,11 @@ void PatchMapControls(PatchExecData& execData,
         char* codespace = execData.Codespace;
         char* const addressInjectPos = GetCodeAddressJpEn(version, textRegion, Addresses{.Jp107 = 0x140396D36, .En107 = 0x1403A0BE5});
 
-        const char* const addrRawMouseDeltaDivisor = codespace;
-        HyoutaUtils::MemWrite::WriteAdvUInt32(codespace, std::bit_cast<uint32_t>(6.0f));
+        const float k = 1.0f / 6.0f;
+        const float fixedTimestep = 1.0f / 60.0f;
+
+        const char* const addrRawMouseDeltaK = codespace;
+        HyoutaUtils::MemWrite::WriteAdvUInt32(codespace, std::bit_cast<uint32_t>(k * fixedTimestep));
 
         int32_t offset;
         std::memcpy(&offset, addressInjectPos + 9, 4);
@@ -427,10 +428,18 @@ void PatchMapControls(PatchExecData& execData,
         // [rsp+0E4h] = (dy * MouseSensitivity) / k
         Emit_MOVD_XMM_R32(codespace, XMM::XMM1, R32::EAX);
         WriteInstruction24(codespace, 0x0f5bc9);            // cvtdq2ps xmm1, xmm1
-        Emit_MOV_R64_IMM64(codespace, R64::RCX, std::bit_cast<uint64_t>(addrRawMouseDeltaDivisor));
-        Emit_DIVSS_XMM_DwordPtrR64(codespace, XMM::XMM1, R64::RCX);
-        Emit_MOVSS_XMM_XMM(codespace, XMM::XMM2, XMM::XMM1);
+        Emit_MOV_R64_IMM64(codespace, R64::RCX, std::bit_cast<uint64_t>(addrRawMouseDeltaK));
+        Emit_MULSS_XMM_DwordPtrR64(codespace, XMM::XMM1, R64::RCX);
 
+        // framerate-independent mouse speed
+        if (adjustTimersForTurbo) {
+            Emit_MOV_R64_IMM64(codespace, R64::RCX, std::bit_cast<uint64_t>(&RealTimeStep));
+            Emit_DIVSS_XMM_DwordPtrR64(codespace, XMM::XMM1, R64::RCX);
+        } else {
+            Emit_DIVSS_XMM_XMM(codespace, XMM::XMM1, XMM::XMM7);
+        }
+
+        Emit_MOVSS_XMM_XMM(codespace, XMM::XMM2, XMM::XMM1);
         Emit_MULSS_XMM_DwordPtrR64(codespace, XMM::XMM1, R64::RSP, 0xE0);
         Emit_MULSS_XMM_DwordPtrR64(codespace, XMM::XMM2, R64::RSP, 0xE4);
         Emit_MOVSS_DwordPtrR64_XMM(codespace, R64::RSP, XMM::XMM1, 0xE0);
