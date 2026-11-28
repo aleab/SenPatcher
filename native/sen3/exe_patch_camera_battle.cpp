@@ -478,5 +478,50 @@ void PatchBattleCamera(PatchExecData& execData,
         
         execData.Codespace = codespace;
     }
+
+    // stop unintended (?) camera movement when scrolling through items/crafts/arts list and over entries targeting ALL
+    {
+        char* codespace = execData.Codespace;
+        char* const addressInjectPos = GetCodeAddressJpEn(version, textRegion, Addresses{.Jp107 = 0x1401FBC08, .En107 = 0x140201A58});
+
+        int32_t offset = 0;
+        std::memcpy(&offset, addressInjectPos + 4, 4);
+        const uint64_t addrDword1 = std::bit_cast<uint64_t>(addressInjectPos + 8) + offset; // cs:dword_1407EF67C
+
+        std::memcpy(&offset, addressInjectPos + 12, 4);
+        const uint64_t addrDword2 = std::bit_cast<uint64_t>(addressInjectPos + 16) + offset; // cs:dword_1407FA33C
+
+        offset = static_cast<int32_t>(*(addressInjectPos - 1));
+        const uint64_t addrJmp = std::bit_cast<uint64_t>(addressInjectPos) + offset; // loc_140201A70
+
+        // Inject pos:
+        //      sub     cl, 1Fh                     80 E9 1F
+        //      cmp     cl, 1                       80 F9 01
+        //      ja      loc_140201A70               77 18
+        // ->#  movss   xmm2, cs:dword_1407EF67C    F3 0F 10 15 ?? ?? ?? ??
+        //   #  movss   xmm1, cs:dword_1407FA33C    F3 0F 10 0D ?? ?? ?? ??
+        //      mov     rcx, rdi                    48 8B CF
+        //      call    sub_1401FCDB0               E8 ?? ?? ?? ??
+        const auto inject = InjectJumpIntoCode<16, PaddingInstruction::Nop>(logger, addressInjectPos, R64::RCX, codespace);
+
+        BranchHelper1Byte jmpBack;
+
+        WriteInstruction56(codespace, 0x83bfa00100000a); // cmp dword ptr [rdi+1A0h], 10
+        jmpBack.WriteJump(codespace, JC::JZ);
+
+        Emit_MOV_R64_IMM64(codespace, R64::RCX, addrJmp);
+        Emit_JMP_R64(codespace, R64::RCX);
+
+        jmpBack.SetTarget(codespace);
+        Emit_MOV_R64_IMM64(codespace, R64::RCX, addrDword1);
+        Emit_MOVSS_XMM_DwordPtrR64(codespace, XMM::XMM2, R64::RCX);
+        Emit_MOV_R64_IMM64(codespace, R64::RCX, addrDword2);
+        Emit_MOVSS_XMM_DwordPtrR64(codespace, XMM::XMM1, R64::RCX);
+
+        Emit_MOV_R64_IMM64(codespace, R64::RCX, std::bit_cast<uint64_t>(inject.JumpBackAddress));
+        Emit_JMP_R64(codespace, R64::RCX);
+
+        execData.Codespace = codespace;
+    }
 }
 } // namespace SenLib::Sen3
