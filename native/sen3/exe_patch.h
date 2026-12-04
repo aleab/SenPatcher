@@ -85,7 +85,7 @@ void PatchIncreaseDlcCount(PatchExecData& execData, uint32_t newLimit);
 // removes the already-used checks for custom DLC. official DLC is unaffected.
 void PatchCustomDlcMultiuse(PatchExecData& execData);
 
-void PatchFieldCamera(PatchExecData& execData, bool adjustTimersForTurbo);
+void PatchFieldCamera(PatchExecData& execData, bool useRawMouseInput, bool adjustTimersForTurbo);
 void PatchBattleCamera(PatchExecData& execData,
                        bool disableBattleCameraIdleRotation,
                        bool disableBattleCameraTiltReset,
@@ -102,6 +102,7 @@ void PatchMapControls(PatchExecData& execData,
                       float worldMapCursorSpeed,
                       bool useRawMouseInput,
                       bool adjustTimersForTurbo);
+void PatchCharacterModelCamera(PatchExecData& execData, bool useRawMouseInput, bool adjustTimersForTurbo);
 void PatchTacticsMenuControls(PatchExecData& execData, bool adjustTimersForTurbo);
 void PatchBattleSubInfo(PatchExecData& execData, int battleSubInfoBitflag);
 void PatchButtonActivationFrequency(PatchExecData& execData);

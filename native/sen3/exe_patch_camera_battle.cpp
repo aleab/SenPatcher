@@ -106,8 +106,7 @@ void PatchBattleCamera(PatchExecData& execData,
         BranchHelper1Byte jSkip;
 
         Emit_MOV_R64_IMM64(codespace, R64::RCX, std::bit_cast<uint64_t>(&BattleStarted));
-        WriteInstruction16(codespace, 0x8a01);      // mov al, byte ptr [rcx]
-        Emit_TEST_R8_R8(codespace, R8::AL, R8::AL);
+        WriteInstruction24(codespace, 0x803900);    // cmp byte ptr [rcx], 0
         jSkip.WriteJump(codespace, JC::JNZ);
 
         WriteInstruction24(codespace, 0xc60101);    // mov byte ptr [rcx], 1
@@ -150,8 +149,7 @@ void PatchBattleCamera(PatchExecData& execData,
         WriteInstruction56(codespace, 0x80b9cd2f000000);    // cmp byte [rcx+2FCDh], 0
         jmpBack.WriteJump(codespace, JC::JZ);
         Emit_MOV_R64_IMM64(codespace, R64::RCX, std::bit_cast<uint64_t>(&BattleStarted));
-        WriteInstruction16(codespace, 0x8a01);              // mov al, byte ptr [rcx]
-        Emit_TEST_R8_R8(codespace, R8::AL, R8::AL);
+        WriteInstruction24(codespace, 0x803900);            // cmp byte ptr [rcx], 0
         jmpBack.WriteJump(codespace, JC::JZ);
 
         Emit_MOV_R64_IMM64(codespace, R64::RCX, std::bit_cast<uint64_t>(addressInjectPos + 43));
@@ -265,10 +263,10 @@ void PatchBattleCamera(PatchExecData& execData,
     if (useRawMouseInput) {
         char* codespace = execData.Codespace;
         char* const addressInjectPos = GetCodeAddressJpEn(version, textRegion, Addresses{.Jp107 = 0x1401F6BCC, .En107 = 0x1401FCA1C});
-        char* const addressSkipPos = GetCodeAddressJpEn(version, textRegion, Addresses{.Jp107 = 0x1401F6CCA, .En107 = 0x1401FCB1A});
+        char* const addressSkipPos = GetCodeAddressJpEn(version, textRegion, Addresses{.Jp107 = 0x1401F6C19, .En107 = 0x1401FCA69});
 
         const char* const addrRawMouseDeltaK = codespace;
-        HyoutaUtils::MemWrite::WriteAdvUInt32(codespace, std::bit_cast<uint32_t>(0.01f));
+        HyoutaUtils::MemWrite::WriteAdvUInt32(codespace, std::bit_cast<uint32_t>(0.0095f));
 
         int32_t offset;
         std::memcpy(&offset, addressInjectPos + 10, 4);
@@ -278,33 +276,37 @@ void PatchBattleCamera(PatchExecData& execData,
         std::memcpy(addressInjectPos - 5, addressInjectPos, 5);
 
         // Inject pos:
-        //      movaps  xmmword ptr [r11-58h], xmm10    45 0F 29 53 A8
-        //      lea     r8d, [rax+1]                    44 8D 40 01
-        //   #  mov     [rsp+28h], rax                  48 89 44 24 28
-        // ->#  movaps  xmmword ptr [r11-78h], xmm12    45 0F 29 63 88
-        //   #  mov     [rsp+20h], eax                  89 44 24 20
-        //   #  call    getAnalogInputAxes              E8 ?? ?? ?? ??
-        //      movss   xmm9, dword ptr [rsp+0C0h]      F3 44 0F 10 8C 24 C0 00 00 00
-        //      movss   xmm8, dword ptr [rsp+0C4h]      F3 44 0F 10 84 24 C4 00 00 00
+        //      movaps  xmmword ptr [r11-58h], xmm10                45 0F 29 53 A8
+        //      lea     r8d, [rax+1]                                44 8D 40 01
+        //   #  mov     [rsp+28h], rax                              48 89 44 24 28
+        // ->#  movaps  xmmword ptr [r11-78h], xmm12                45 0F 29 63 88
+        //   #  mov     [rsp+20h], eax                              89 44 24 20
+        //   #  call    getAnalogInputAxes                          E8 ?? ?? ?? ??
+        //      movss   xmm9, dword ptr [rsp+0C0h]                  F3 44 0F 10 8C 24 C0 00 00 00
+        //      movss   xmm8, dword ptr [rsp+0C4h]                  F3 44 0F 10 84 24 C4 00 00 00
         //      ...
-        //      jb      loc_1401FCB1A                   0F 82 99 00 00 00
+        //    > movss   xmm7, dword ptr [rsi]                       F3 0F 10 3E
+        //      movss   xmm6, dword ptr [rsi+4]                     F3 0F 10 76 04
+        //      movss   xmm12, dword ptr cs:xmmword_1407EF640       F3 44 0F 10 25 C5 2B 5F 00
+        //      jb      loc_1401FCB1A                               0F 82 ?? ?? ?? ??
         const auto inject = InjectJumpIntoCode<14, PaddingInstruction::Nop>(logger, addressInjectPos, R64::RAX, codespace);
 
-        BranchHelper1Byte jMouseSensitivity, jmpBack;
+        BranchHelper1Byte jNotMouseOrZero, jSkip, jmpBack;
 
         Emit_MOV_R64_IMM64(codespace, R64::RAX, std::bit_cast<uint64_t>(&RawMouseInput));
+        WriteInstruction24(codespace, 0xc60000);            // mov byte ptr [rax], 0
         WriteInstruction40(codespace, 0x4889442428);        // mov [rsp+28h], rax
         WriteInstruction64(codespace, 0xc744242000000000);  // mov dword ptr [rsp+20h], 0
         Emit_MOV_R64_IMM64(codespace, R64::RAX, addrGetAnalogInputAxes);
         Emit_CALL_R64(codespace, R64::RAX);
 
-        WriteInstruction64(codespace, 0x83bc24c000000000);  // cmp dword ptr [rsp+0C0h], 0
-        jMouseSensitivity.WriteJump(codespace, JC::JNZ);
-        WriteInstruction64(codespace, 0x83bc24c400000000);  // cmp dword ptr [rsp+0C4h], 0
-        jmpBack.WriteJump(codespace, JC::JZ);
+        Emit_MOV_R64_IMM64(codespace, R64::RCX, std::bit_cast<uint64_t>(&RawMouseInput));
+        WriteInstruction24(codespace, 0x803900);            // cmp byte ptr [rcx], 0
+        jNotMouseOrZero.WriteJump(codespace, JC::JZ);
 
-        // if (dx != 0 || dy != 0), then multiply by MouseSensitivity
-        jMouseSensitivity.SetTarget(codespace);
+        // if we get here, then we are using a mouse and (dx != 0 || dy != 0)
+
+        // multiply deltas by MouseSensitivity
         Emit_MOV_R64_IMM64(codespace, R64::RCX, std::bit_cast<uint64_t>(addrGetInputSettings));
         Emit_CALL_R64(codespace, R64::RCX);
         Emit_MOV_R64_R64(codespace, R64::RCX, R64::RAX);
@@ -314,65 +316,43 @@ void PatchBattleCamera(PatchExecData& execData,
         Emit_MOVD_XMM_R32(codespace, XMM::XMM9, R32::EAX);
         WriteInstruction32(codespace, 0x450f5bc9);          // cvtdq2ps xmm9, xmm9
         Emit_MOVSS_XMM_XMM(codespace, XMM::XMM8, XMM::XMM9);
-        Emit_MULSS_XMM_DwordPtrR64(codespace, XMM::XMM9, R64::RSP, 0xC0);
-        Emit_MULSS_XMM_DwordPtrR64(codespace, XMM::XMM8, R64::RSP, 0xC4);
+        Emit_MULSS_XMM_DwordPtrR64(codespace, XMM::XMM9, R64::RSP, 0xc0); // dx
+        Emit_MULSS_XMM_DwordPtrR64(codespace, XMM::XMM8, R64::RSP, 0xc4); // dy
 
         // skip deadzone check and variable sensitivity bullshit
-        jmpBack.SetTarget(codespace);
-        // set necessary registers before jumping
-        Emit_MOVSS_XMM_DwordPtrR64(codespace, XMM::XMM7, R64::RSI);
-        Emit_MOVSS_XMM_DwordPtrR64(codespace, XMM::XMM6, R64::RSI, 4);
-        Emit_MOV_R64_IMM64(codespace, R64::RCX, std::bit_cast<uint64_t>(addrXmmSignMaskPackedSingle));
-        Emit_MOVSS_XMM_DwordPtrR64(codespace, XMM::XMM12, R64::RCX);
         // originally, XMM10 = sqrt(dx^2 + dy^2) and
         //             deltaRotation = XMM10 * dx * 40 * f(CameraSensitivity)
+        WriteInstruction8(codespace, 0xf9);                 // stc: set CF=1, so we jump to loc_1401FCB1A
         Emit_MOV_R64_IMM64(codespace, R64::RCX, std::bit_cast<uint64_t>(addrRawMouseDeltaK));
-        Emit_MOVSS_XMM_DwordPtrR64(codespace, XMM::XMM10, R64::RCX); 
+        Emit_MOVSS_XMM_DwordPtrR64(codespace, XMM::XMM10, R64::RCX);
+        jSkip.WriteJump(codespace, JC::JMP);
 
+        // either using a controller or both deltas are 0
+        jNotMouseOrZero.SetTarget(codespace);
+        Emit_MOV_R64_IMM64(codespace, R64::RCX, 0x7fffffff);
+        WriteInstruction56(codespace, 0x858c24c0000000);    // test dword ptr [rsp+0C0h], ecx
+        jmpBack.WriteJump(codespace, JC::JNZ);
+        WriteInstruction56(codespace, 0x858c24c4000000);    // test dword ptr [rsp+0C4h], ecx
+        jmpBack.WriteJump(codespace, JC::JNZ);
+
+        // both deltas are 0, skip a bunch of instructions but make sure we don't jump to loc_1401FCB1A
+        // CF is already 0 here
+        Emit_XORPS_XMM_XMM(codespace, XMM::XMM8, XMM::XMM8);
+        Emit_XORPS_XMM_XMM(codespace, XMM::XMM9, XMM::XMM9);
+        jSkip.SetTarget(codespace);
         Emit_MOV_R64_IMM64(codespace, R64::RCX, std::bit_cast<uint64_t>(addressSkipPos));
+        Emit_JMP_R64(codespace, R64::RCX);
+
+        // using a controller
+        jmpBack.SetTarget(codespace);
+        Emit_MOV_R64_IMM64(codespace, R64::RCX, std::bit_cast<uint64_t>(inject.JumpBackAddress));
         Emit_JMP_R64(codespace, R64::RCX);
 
         execData.Codespace = codespace;
     }
-    if (useRawMouseInput) {
-        // Inject pos:
-        //      movss   dword ptr [rsp+50h], xmm0       F3 0F 11 44 24 50
-        //      mov     r9d, 2                          41 B9 02 00 00 00
-        // ->#  movss   xmm2, cs:dword_1408ED91C        F3 0F 10 15 ?? ?? ?? ??
-        //      lea     rdx, [rsp+48h]                  48 8D 54 24 48
-        //      mov     rcx, rdi                        48 8B CF
-        //      call    setBattleCameraRotation         E8 ?? ?? ?? ??
-        char* const addresses[3] = {
-            GetCodeAddressJpEn(version, textRegion, Addresses{.Jp107 = 0x1401FB07F, .En107 = 0x140200ECF}),
-            GetCodeAddressJpEn(version, textRegion, Addresses{.Jp107 = 0x1401FBC63, .En107 = 0x140201AB3}),
-            GetCodeAddressJpEn(version, textRegion, Addresses{.Jp107 = 0x1401FC32A, .En107 = 0x14020217A}),
-        };
-
-        // fix all instances of SetBattleCameraRotation() after DoBattleCameraRotation() to use t=0
-        for (auto address : addresses) {
-            PageUnprotect page(logger, address, 8);
-            WriteInstruction24(address, 0x0f57d2); // xorps xmm2, xmm2
-            WriteInstruction40(address, 0x9090909090);
-        }
-    }
-    if (useRawMouseInput) {
-        // Inject pos:
-        //      movss   dword ptr [rbp-78h], xmm14      F3 44 0F 11 75 88
-        //      mov     r9d, 2                          41 B9 02 00 00 00
-        // ->#  movaps  xmm2, xmm6                      0F 28 D6
-        //      lea     rdx, [rbp-80h]                  48 8D 55 80
-        //      mov     rcx, rdi                        48 8B CF
-        //      call    setBattleCameraRotation         E8 ?? ?? ?? ??
-        char* address = GetCodeAddressJpEn(version, textRegion, Addresses{.Jp107 = 0x1401FBB7A, .En107 = 0x1402019CA});
-
-        // fix all instances of SetBattleCameraRotation() after DoBattleCameraRotation() to use t=0
-        PageUnprotect page(logger, address, 3);
-        WriteInstruction24(address, 0x0f57d2); // xorps xmm2, xmm2
-    }
 
     // use unscaled timestep
-    //   not needed if using raw mouse input since all the relevant camera movements will use t=0 (immediate, no smoothing)
-    if (adjustTimersForTurbo && !useRawMouseInput) {
+    if (adjustTimersForTurbo) {
         char* codespace = execData.Codespace;
         char* const addressInjectPos = GetCodeAddressJpEn(version, textRegion, Addresses{.Jp107 = 0x1401FA354, .En107 = 0x1402001A4});
 
@@ -408,38 +388,54 @@ void PatchBattleCamera(PatchExecData& execData,
 
         execData.Codespace = codespace;
     }
-    if (adjustTimersForTurbo && !useRawMouseInput) {
+
+    // use unscaled timestep || raw mouse input
+    if (adjustTimersForTurbo || useRawMouseInput) {
         char* codespace = execData.Codespace;
 
         // Inject pos:
-        //      movss   dword ptr [rsp+50h], xmm0       F3 0F 11 44 24 50
-        //      mov     r9d, 2                          41 B9 02 00 00 00
-        // ->#  movss   xmm2, cs:dword_1408ED91C        F3 0F 10 15 ?? ?? ?? ??
-        //   #  lea     rdx, [rsp+48h]                  48 8D 54 24 48
+        // ->#  movss   dword ptr [rsp+50h], xmm0       F3 0F 11 44 24 50
+        //   #  mov     r9d, 2                          41 B9 02 00 00 00
+        //      movss   xmm2, cs:dword_1408ED91C        F3 0F 10 15 ?? ?? ?? ??
+        //      lea     rdx, [rsp+48h]                  48 8D 54 24 48
         //      mov     rcx, rdi                        48 8B CF
         //      call    setBattleCameraRotation         E8 ?? ?? ?? ??
         char* const addresses[3] = {
-            GetCodeAddressJpEn(version, textRegion, Addresses{.Jp107 = 0x1401FB07F, .En107 = 0x140200ECF}),
-            GetCodeAddressJpEn(version, textRegion, Addresses{.Jp107 = 0x1401FBC63, .En107 = 0x140201AB3}),
-            GetCodeAddressJpEn(version, textRegion, Addresses{.Jp107 = 0x1401FC32A, .En107 = 0x14020217A}),
+            GetCodeAddressJpEn(version, textRegion, Addresses{.Jp107 = 0x1401FB073, .En107 = 0x140200EC3}),
+            GetCodeAddressJpEn(version, textRegion, Addresses{.Jp107 = 0x1401FBC57, .En107 = 0x140201AA7}),
+            GetCodeAddressJpEn(version, textRegion, Addresses{.Jp107 = 0x1401FC31E, .En107 = 0x14020216E}),
         };
 
-        for (auto address : addresses) {
-            int32_t offset;
-            std::memcpy(&offset, address + 4, 4);
-            const uint64_t addrDword = std::bit_cast<uint64_t>(address + 8) + offset;
-
-            const auto inject = InjectJumpIntoCode<13, PaddingInstruction::Nop>(logger, address, R64::RCX, codespace);
-
-            Emit_MOV_R64_IMM64(codespace, R64::RCX, addrDword);
-            Emit_MOVSS_XMM_DwordPtrR64(codespace, XMM::XMM2, R64::RCX);
-            Emit_MOV_R64_IMM64(codespace, R64::RCX, std::bit_cast<uint64_t>(&TimeStepScale));
-            Emit_MULSS_XMM_DwordPtrR64(codespace, XMM::XMM2, R64::RCX);
+        for (auto& address : addresses) {
+            const auto inject = InjectJumpIntoCode<12>(logger, address, R64::RCX, codespace);
 
             std::memcpy(codespace,
-                        inject.OverwrittenInstructions.data() + 8,
-                        inject.OverwrittenInstructions.size() - 8);
-            codespace += (inject.OverwrittenInstructions.size() - 8);
+                        inject.OverwrittenInstructions.data(),
+                        inject.OverwrittenInstructions.size());
+            codespace += inject.OverwrittenInstructions.size();
+
+            if (useRawMouseInput) {
+                BranchHelper1Byte j0;
+                Emit_MOV_R64_IMM64(codespace, R64::RCX, std::bit_cast<uint64_t>(&RawMouseInput));
+                WriteInstruction24(codespace, 0x803900); // cmp byte ptr [rcx], 0
+                j0.WriteJump(codespace, JC::JZ);
+
+                // if using mouse input, then use t=0 in SetBattleCameraRotation()
+                Emit_XORPS_XMM_XMM(codespace, XMM::XMM2, XMM::XMM2);
+                Emit_MOV_R64_IMM64(codespace, R64::RCX, std::bit_cast<uint64_t>(inject.JumpBackAddress + 8));
+                Emit_JMP_R64(codespace, R64::RCX);
+
+                j0.SetTarget(codespace);
+            }
+
+            // use unscaled timestep
+            if (adjustTimersForTurbo) {
+                Emit_MOV_R64_IMM64(codespace, R64::RCX, std::bit_cast<uint64_t>(&TimeStepScale));
+                Emit_MOVSS_XMM_DwordPtrR64(codespace, XMM::XMM2, R64::RCX);
+
+                PageUnprotect page(logger, inject.JumpBackAddress + 2, 1);
+                *(inject.JumpBackAddress + 2) = static_cast<char>(0x59); // movss -> mulss
+            }
 
             Emit_MOV_R64_IMM64(codespace, R64::RCX, std::bit_cast<uint64_t>(inject.JumpBackAddress));
             Emit_JMP_R64(codespace, R64::RCX);
@@ -447,7 +443,7 @@ void PatchBattleCamera(PatchExecData& execData,
 
         execData.Codespace = codespace;
     }
-    if (adjustTimersForTurbo && !useRawMouseInput) {
+    if (adjustTimersForTurbo || useRawMouseInput) {
         char* codespace = execData.Codespace;
         char* const addressInjectPos = GetCodeAddressJpEn(version, textRegion, Addresses{.Jp107 = 0x1401FBB45, .En107 = 0x140201995});
 
@@ -456,6 +452,7 @@ void PatchBattleCamera(PatchExecData& execData,
         const uint64_t addrDword = std::bit_cast<uint64_t>(addressInjectPos + 14) + offset;
 
         // Inject pos:
+        //      movss   dword ptr [rbp-7Ch], xmm10      F3 44 0F 11 55 84
         //      movss   dword ptr [rbp-78h], xmm6       F3 0F 11 75 88
         // ->#  mov     r9d, 2                          41 B9 02 00 00 00
         //   #  movss   xmm6, cs:dword_1407EF578        F3 0F 10 35 ?? ?? ?? ??
@@ -468,11 +465,28 @@ void PatchBattleCamera(PatchExecData& execData,
         std::memcpy(codespace, inject.OverwrittenInstructions.data(), 6);
         codespace += 6;
 
-        Emit_MOV_R64_IMM64(codespace, R64::RCX, addrDword);
-        Emit_MOVSS_XMM_DwordPtrR64(codespace, XMM::XMM6, R64::RCX);
-        Emit_MOV_R64_IMM64(codespace, R64::RCX, std::bit_cast<uint64_t>(&TimeStepScale));
-        Emit_MULSS_XMM_DwordPtrR64(codespace, XMM::XMM6, R64::RCX);
+        BranchHelper1Byte jmpBack, j0;
 
+        if (useRawMouseInput) {
+            Emit_MOV_R64_IMM64(codespace, R64::RCX, std::bit_cast<uint64_t>(&RawMouseInput));
+            WriteInstruction24(codespace, 0x803900); // cmp byte ptr [rcx], 0
+            j0.WriteJump(codespace, JC::JZ);
+
+            Emit_XORPS_XMM_XMM(codespace, XMM::XMM6, XMM::XMM6);
+            jmpBack.WriteJump(codespace, JC::JMP);
+
+            j0.SetTarget(codespace);
+        }
+
+        // use unscaled timestep
+        if (adjustTimersForTurbo) {
+            Emit_MOV_R64_IMM64(codespace, R64::RCX, addrDword);
+            Emit_MOVSS_XMM_DwordPtrR64(codespace, XMM::XMM6, R64::RCX);
+            Emit_MOV_R64_IMM64(codespace, R64::RCX, std::bit_cast<uint64_t>(&TimeStepScale));
+            Emit_MULSS_XMM_DwordPtrR64(codespace, XMM::XMM6, R64::RCX);
+        }
+
+        jmpBack.SetTarget(codespace);
         Emit_MOV_R64_IMM64(codespace, R64::RCX, std::bit_cast<uint64_t>(inject.JumpBackAddress));
         Emit_JMP_R64(codespace, R64::RCX);
         

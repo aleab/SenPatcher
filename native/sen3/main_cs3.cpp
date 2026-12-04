@@ -1009,7 +1009,7 @@ static void* SetupHacks(HyoutaUtils::Logger& logger) {
     }
 
     if (version == GameVersion::Jp107 || version == GameVersion::En107) {
-        PatchFieldCamera(patchExecData, adjustTimersForTurbo);
+        PatchFieldCamera(patchExecData, useRawMouseInputForCamera, adjustTimersForTurbo);
         Align16CodePage(logger, patchExecData.Codespace);
 
         PatchBattleCamera(patchExecData,
@@ -1030,6 +1030,9 @@ static void* SetupHacks(HyoutaUtils::Logger& logger) {
                          worldMapCursorSpeed,
                          useRawMouseInputForCamera,
                          adjustTimersForTurbo);
+        Align16CodePage(logger, patchExecData.Codespace);
+
+        PatchCharacterModelCamera(patchExecData, useRawMouseInputForCamera, adjustTimersForTurbo);
         Align16CodePage(logger, patchExecData.Codespace);
 
         PatchTacticsMenuControls(patchExecData, adjustTimersForTurbo);

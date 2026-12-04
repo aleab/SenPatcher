@@ -9,8 +9,9 @@
 
 namespace SenLib::Sen3 {
 extern float RealTimeStep;
+static char RawMouseInput = 0;
 
-void PatchFieldCamera(PatchExecData& execData, bool adjustTimersForTurbo) {
+void PatchFieldCamera(PatchExecData& execData, bool useRawMouseInput, bool adjustTimersForTurbo) {
     HyoutaUtils::Logger& logger = *execData.Logger;
     char* textRegion = execData.TextRegion;
     GameVersion version = execData.Version;
@@ -37,6 +38,68 @@ void PatchFieldCamera(PatchExecData& execData, bool adjustTimersForTurbo) {
 
         Emit_MOV_R64_IMM64(codespace, R64::RCX, std::bit_cast<uint64_t>(inject.JumpBackAddress));
         Emit_JMP_R64(codespace, R64::RCX);
+
+        execData.Codespace = codespace;
+    }
+
+    // use raw mouse input
+    //   pretty much already using raw deltas, but still doing deadzone bullshit...
+    if (useRawMouseInput) {
+        char* codespace = execData.Codespace;
+        char* const addressInjectPos = GetCodeAddressJpEn(version, textRegion, Addresses{.Jp107 = 0x14020E0F6, .En107 = 0x140214216});
+
+        // Inject pos:
+        // ->#  mov     [rsp+28h], r12                  4C 89 64 24 28
+        //   #  xor     r9d, r9d                        45 33 C9
+        //   #  mov     [rsp+20h], r12d                 44 89 64 24 20
+        //      movzx   esi, word ptr [rcx+20DEEAh]     0F B7 B1 ?? DE 20 00
+        //      movzx   ebp, word ptr [rcx+20DEE8h]     0F B7 A9 ?? DE 20 00
+        //      lea     r8d, [r12+1]                    45 8D 44 24 01
+        //      call    getAnalogInputAxes              E8 ?? ?? ?? ??
+        const auto inject = InjectJumpIntoCode<13, PaddingInstruction::Nop>(logger, addressInjectPos, R64::RAX, codespace);
+
+        Emit_MOV_R64_IMM64(codespace, R64::RAX, std::bit_cast<uint64_t>(&RawMouseInput));
+        WriteInstruction24(codespace, 0xc60000);        // mov byte ptr [rax], 0
+        WriteInstruction40(codespace, 0x4889442428);    // mov [rsp+28h], rax
+
+        std::memcpy(codespace,
+                    inject.OverwrittenInstructions.data() + 5,
+                    inject.OverwrittenInstructions.size() - 5);
+        codespace += (inject.OverwrittenInstructions.size() - 5);
+
+        Emit_MOV_R64_IMM64(codespace, R64::RAX, std::bit_cast<uint64_t>(inject.JumpBackAddress));
+        Emit_JMP_R64(codespace, R64::RAX);
+
+        execData.Codespace = codespace;
+    }
+    if (useRawMouseInput) {
+        char* codespace = execData.Codespace;
+        char* const addressInjectPos = GetCodeAddressJpEn(version, textRegion, Addresses{.Jp107 = 0x14020E191, .En107 = 0x1402142B1});
+
+        // Inject pos:
+        //      mov     r14d, r12d                  45 8B F4
+        //      mov     rcx, cs:qword_140C53290     48 8B 0D ?? ?? ?? ??
+        // ->#  movzx   eax, al                     0F B6 C0
+        //   #  cmovz   r14d, eax                   44 0F 44 F0
+        //   #  test    byte ptr [rcx+368Ch], 4     F6 81 8C 36 00 00 04
+        //      jnz     loc_1402147EC               0F 85 ?? ?? ?? ??
+        const auto inject = InjectJumpIntoCode<14, PaddingInstruction::Nop>(logger, addressInjectPos, R64::R8, codespace);
+
+        BranchHelper1Byte jmpBack;
+
+        std::memcpy(codespace, inject.OverwrittenInstructions.data(), 7);
+        codespace += 7;
+        Emit_MOV_R64_IMM64(codespace, R64::R8, std::bit_cast<uint64_t>(&RawMouseInput));
+        WriteInstruction32(codespace, 0x41803800);          // cmp byte ptr [r8], 0
+        jmpBack.WriteJump(codespace, JC::JZ);
+
+        Emit_MOV_R64_IMM64(codespace, R64::R14, 1);
+
+        jmpBack.SetTarget(codespace);
+        std::memcpy(codespace, inject.OverwrittenInstructions.data() + 7, 7);
+        codespace += 7;
+        Emit_MOV_R64_IMM64(codespace, R64::R8, std::bit_cast<uint64_t>(inject.JumpBackAddress));
+        Emit_JMP_R64(codespace, R64::R8);
 
         execData.Codespace = codespace;
     }
